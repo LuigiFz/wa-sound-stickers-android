@@ -4,6 +4,14 @@ Crea **stickers de WhatsApp con sonido** desde un vídeo, GIF o imagen, directam
 teléfono Android. Todo el procesado (WebP animado y audio Ogg/Opus) ocurre en el dispositivo:
 sin servidores, sin cuentas y sin telemetría.
 
+<p align="center">
+  <a href="https://github.com/LuigiFz/wa-sound-stickers-android/releases/download/v0.9.0-beta.2/SoundStickers-0.9.0-beta.2.apk">
+    <img src="https://img.shields.io/badge/Descargar_APK-0.9.0--beta.2-25D366?style=for-the-badge&logo=android&logoColor=white" alt="Descargar APK 0.9.0-beta.2">
+  </a>
+  <br>
+  <sub>Android 10 o superior · 10 MB · <a href="https://github.com/LuigiFz/wa-sound-stickers-android/releases">todas las versiones</a></sub>
+</p>
+
 > [!WARNING]
 > **Beta, no oficial y bajo tu responsabilidad.** Esta app no está afiliada a WhatsApp ni a Meta.
 > Para enviar stickers con sonido usa tu sesión de WhatsApp Web con funciones internas que no son
@@ -31,9 +39,10 @@ sin servidores, sin cuentas y sin telemetría.
 
 ## Descargar
 
-Descarga el APK de la última versión en
-[Releases](https://github.com/LuigiFz/wa-sound-stickers-android/releases).
-Requiere **Android 10 o superior**.
+1. Descarga **[SoundStickers-0.9.0-beta.2.apk](https://github.com/LuigiFz/wa-sound-stickers-android/releases/download/v0.9.0-beta.2/SoundStickers-0.9.0-beta.2.apk)** desde el móvil.
+2. Ábrelo y, si te lo pide, permite «Instalar apps de origen desconocido» para tu navegador.
+3. Requiere **Android 10 o superior**. Las versiones anteriores están en
+   [Releases](https://github.com/LuigiFz/wa-sound-stickers-android/releases).
 
 ## Uso
 
