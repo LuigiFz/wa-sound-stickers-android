@@ -1,7 +1,6 @@
 package com.luigi.wasoundstickers
 
 import android.app.Activity
-import android.app.Dialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -11,6 +10,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.TextView
+import androidx.activity.ComponentDialog
+import androidx.activity.OnBackPressedCallback
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import org.json.JSONObject
@@ -48,7 +49,7 @@ class OnboardingController(
 
     private val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val handler = Handler(Looper.getMainLooper())
-    private lateinit var dialog: Dialog
+    private lateinit var dialog: ComponentDialog
     private lateinit var root: View
 
     private var step = 0
@@ -65,11 +66,20 @@ class OnboardingController(
     }
 
     fun show(startAtLink: Boolean = false) {
-        dialog = Dialog(activity, R.style.Theme_WaSoundStickers)
+        dialog = ComponentDialog(activity, R.style.Theme_WaSoundStickers)
         root = activity.layoutInflater.inflate(R.layout.onboarding, null)
         dialog.setContentView(root)
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        dialog.setOnCancelListener { finish() }
+        // Atrás retrocede un paso; solo sale desde la bienvenida (o si se abrió directo en vincular).
+        dialog.onBackPressedDispatcher.addCallback(object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val first = if (startAtLink) 1 else 0
+                if (step > first) goTo(step - 1) else {
+                    finish()
+                    showCreateTab()
+                }
+            }
+        })
 
         root.findViewById<View>(R.id.btnObStart).setOnClickListener { goTo(1) }
 

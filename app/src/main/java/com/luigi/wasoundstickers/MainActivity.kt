@@ -1316,7 +1316,7 @@ class MainActivity : AppCompatActivity() {
         view.findViewById<View>(R.id.btnCloseHelp).setOnClickListener { sheet.dismiss() }
         view.findViewById<View>(R.id.btnReplayIntro).setOnClickListener {
             sheet.dismiss()
-            onboarding().show()
+            onboarding().show(startAtLink = true)
         }
         sheet.show()
     }
