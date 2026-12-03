@@ -55,9 +55,10 @@ object WebpMuxer {
         val body = ByteArrayOutputStream()
         body.write("WEBP".toByteArray(Charsets.US_ASCII))
 
-        // VP8X: animación + EXIF, lienzo cuadrado.
+        // VP8X: animación + EXIF (+ alfa si algún cuadro lo trae, p. ej. modo Encajar), lienzo cuadrado.
+        val hasAlpha = frames.any { frame -> frameChunks(frame.data).any { it.first == "ALPH" || it.first == "VP8L" } }
         val vp8x = ByteArray(10)
-        vp8x[0] = (0x02 or 0x08).toByte()
+        vp8x[0] = (0x02 or 0x08 or (if (hasAlpha) 0x10 else 0)).toByte()
         u24(side - 1).copyInto(vp8x, 4)
         u24(side - 1).copyInto(vp8x, 7)
         body.write(chunk("VP8X", vp8x))

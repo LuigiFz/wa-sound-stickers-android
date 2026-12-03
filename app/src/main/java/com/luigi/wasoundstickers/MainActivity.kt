@@ -81,6 +81,7 @@ class MainActivity : AppCompatActivity() {
     private var publisher = ""
     private var quickGroup = ""
     private lateinit var tiltController: TiltController
+    private lateinit var trimPreview: TrimPreviewController
 
     private var result: StickerEngine.Result? = null
     private var pending: PendingSticker? = null
@@ -139,6 +140,15 @@ class MainActivity : AppCompatActivity() {
         setContentView(b.root)
 
         tiltController = TiltController(this, b.tiltLayer, b.glare)
+        trimPreview = TrimPreviewController(
+            this, lifecycleScope, b.trimPreviewBox, b.cropPreview, b.filmstrip, b.tvAspectInfo
+        )
+        b.filmstrip.onSeek = { fraction ->
+            // Centra el tramo donde se toca la tira.
+            val total = mediaDurationMs / 1000f
+            val target = fraction * total - b.sliderDuration.value / 2f
+            b.sliderStart.value = target.coerceIn(b.sliderStart.valueFrom, b.sliderStart.valueTo)
+        }
 
         setupWebView()
         setupTabs()
@@ -549,6 +559,7 @@ class MainActivity : AppCompatActivity() {
         b.tvDurationValue.text = formatSeconds(b.sliderDuration.value)
         val end = start + b.sliderDuration.value
         b.tvTrimRange.text = "${formatClock(start)} → ${formatClock(end)}"
+        if (mediaUri != null) trimPreview.onTrim(start, end)
     }
 
     private fun allowedDurationSec(start: Float): Float {
@@ -641,6 +652,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        trimPreview.load(uri, kind, mediaWidth, mediaHeight, mediaRotation, mediaDurationMs)
         applyMediaToSliders()
         updateAudioRow()
     }
@@ -774,6 +786,7 @@ class MainActivity : AppCompatActivity() {
         b.btnEditPack.setOnClickListener { showPackSheet() }
         b.btnHelp.setOnClickListener { showHelpSheet() }
         b.btnRecents.setOnClickListener { showRecentsSheet() }
+        b.chipGroupFit.setOnCheckedStateChangeListener { _, _ -> trimPreview.fit = b.chipFit.isChecked }
         b.btnDoctor.setOnClickListener { showDoctorSheet() }
         b.btnCreate.setOnClickListener { createSticker() }
         b.btnCreateSend.setOnClickListener { createSticker(autoSend = true) }
@@ -828,6 +841,7 @@ class MainActivity : AppCompatActivity() {
             else -> 12
         }
         val syncMs = b.sliderSync.value.toLong()
+        val fit = b.chipFit.isChecked
 
         setBusy(true, "Procesando…")
         updateProgress(0.01f, "Iniciando…")
@@ -853,7 +867,8 @@ class MainActivity : AppCompatActivity() {
                         visualWidth = mediaWidth,
                         visualHeight = mediaHeight,
                         visualRotation = mediaRotation,
-                        syncMs = syncMs
+                        syncMs = syncMs,
+                        fit = fit
                     ) { fraction, label ->
                         runOnUiThread { updateProgress(fraction, label) }
                     }
@@ -1588,6 +1603,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         if (::tiltController.isInitialized) tiltController.stop()
+        if (::trimPreview.isInitialized) trimPreview.release()
         try {
             b.waWebView.removeJavascriptInterface("WssBridge")
             b.waWebView.destroy()
