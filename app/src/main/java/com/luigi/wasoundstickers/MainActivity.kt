@@ -15,6 +15,7 @@ import android.graphics.drawable.AnimatedImageDrawable
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -81,7 +82,14 @@ class MainActivity : AppCompatActivity() {
     private var publisher = ""
     private var quickGroup = ""
     private lateinit var tiltController: TiltController
-    private lateinit var trimPreview: TrimPreviewController
+    private lateinit var editor: EditorController
+
+    // Tramo elegido en la línea de tiempo (segundos). trimTotalSec = largo de la línea de tiempo.
+    private var trimStartSec = 0f
+    private var trimDurSec = 0f
+    private var trimTotalSec = 0f
+    private var inResult = false
+    private var resultPlayer: MediaPlayer? = null
 
     private var result: StickerEngine.Result? = null
     private var pending: PendingSticker? = null
@@ -93,7 +101,6 @@ class MainActivity : AppCompatActivity() {
     private var skeletonShownAt = 0L
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var tabIndex = 0
-    private var slidersLocked = false
 
     private val easing = PathInterpolator(0.2f, 0f, 0f, 1f)
 
@@ -140,20 +147,18 @@ class MainActivity : AppCompatActivity() {
         setContentView(b.root)
 
         tiltController = TiltController(this, b.tiltLayer, b.glare)
-        trimPreview = TrimPreviewController(
-            this, lifecycleScope, b.trimPreviewBox, b.cropPreview, b.filmstrip, b.tvAspectInfo
+        editor = EditorController(
+            this, lifecycleScope, b.editorTexture, b.cropPreview, b.filmstrip,
+            b.tvAspectInfo, b.btnPlayPause, b.tvEditorTime
         )
-        b.filmstrip.onSeek = { fraction ->
-            // Centra el tramo donde se toca la tira.
-            val total = mediaDurationMs / 1000f
-            val target = fraction * total - b.sliderDuration.value / 2f
-            b.sliderStart.value = target.coerceIn(b.sliderStart.valueFrom, b.sliderStart.valueTo)
-        }
+        b.filmstrip.onTrimDrag = { drag, start, end -> onTrimDrag(drag, start, end) }
+        b.filmstrip.onDragFinished = { editor.play() }
 
         setupWebView()
         setupTabs()
-        setupSliders()
         setupListeners()
+        setupTools()
+        showEditor()
 
         selectTab(0, animate = false)
         updatePackSummary()
@@ -412,6 +417,10 @@ class MainActivity : AppCompatActivity() {
     private fun selectTab(index: Int, animate: Boolean = true) {
         if (tabIndex == index && animate) return
         if (animate) b.root.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        if (index == 1) {
+            if (::editor.isInitialized) editor.pause()
+            stopResultAudio()
+        }
 
         val previous = tabIndex
         tabIndex = index
@@ -533,33 +542,40 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ------------------------------------------------------------------ sliders
+    // ------------------------------------------------------------------ tramo (línea de tiempo)
 
-    private fun setupSliders() {
-        b.sliderStart.addOnChangeListener { _, _, _ ->
-            if (!slidersLocked) updateTrim(changedStart = true)
-        }
-        b.sliderDuration.addOnChangeListener { _, _, _ ->
-            if (!slidersLocked) updateTrim(changedStart = false)
+    private val minTrimSec = 0.5f
+
+    /** Aplica el tramo con los mismos límites que tenían los sliders y lo pasa al editor. */
+    private fun setTrim(startSec: Float, durSec: Float, scrubToSec: Float? = null) {
+        val maxStart =
+            if (mediaKind == StickerEngine.Kind.IMAGE) 0f
+            else (trimTotalSec - minTrimSec).coerceAtLeast(0f)
+        val start = startSec.coerceIn(0f, maxStart)
+        val dur = durSec.coerceIn(minTrimSec, max(minTrimSec, allowedDurationSec(start)))
+        trimStartSec = start
+        trimDurSec = dur
+        b.tvEditorLength.text = "${formatClock(start)} → ${formatClock(start + dur)} · ${formatSeconds(dur)}"
+        if (mediaUri != null) {
+            editor.setTrim((start * 1000).toLong(), ((start + dur) * 1000).toLong(), scrubToSec?.let { (it * 1000).toLong() })
         }
     }
 
-    private fun updateTrim(changedStart: Boolean) {
-        val start = b.sliderStart.value
-        val allowed = allowedDurationSec(start)
-
-        slidersLocked = true
-        val newTo = max(allowed, 0.6f)
-        if (b.sliderDuration.value > newTo) b.sliderDuration.value = newTo
-        if (b.sliderDuration.valueTo != newTo) b.sliderDuration.valueTo = newTo
-        if (changedStart && b.sliderDuration.value > newTo) b.sliderDuration.value = newTo
-        slidersLocked = false
-
-        b.tvStartValue.text = formatSeconds(start)
-        b.tvDurationValue.text = formatSeconds(b.sliderDuration.value)
-        val end = start + b.sliderDuration.value
-        b.tvTrimRange.text = "${formatClock(start)} → ${formatClock(end)}"
-        if (mediaUri != null) trimPreview.onTrim(start, end)
+    private fun onTrimDrag(drag: FilmstripView.Drag, startFrac: Float, endFrac: Float) {
+        val total = trimTotalSec
+        var start = startFrac * total
+        val end = endFrac * total
+        when (drag) {
+            FilmstripView.Drag.START -> {
+                start = min(start, end - minTrimSec)
+                setTrim(start, end - start, scrubToSec = start)
+            }
+            FilmstripView.Drag.END -> setTrim(trimStartSec, end - trimStartSec, scrubToSec = end)
+            FilmstripView.Drag.MOVE -> {
+                start = start.coerceIn(0f, (total - trimDurSec).coerceAtLeast(0f))
+                setTrim(start, trimDurSec, scrubToSec = start)
+            }
+        }
     }
 
     private fun allowedDurationSec(start: Float): Float {
@@ -572,29 +588,26 @@ class MainActivity : AppCompatActivity() {
         return min(visualRemaining, audioLimit).coerceIn(0.5f, 60f)
     }
 
-    private fun applyMediaToSliders() {
-        val visualMax =
-            if (mediaKind == StickerEngine.Kind.IMAGE) 60f
-            else (mediaDurationMs / 1000f).coerceAtLeast(1f)
-        val audioMax =
-            if (audioUri != null) (audioDurationMs / 1000f).coerceAtLeast(1f)
-            else 60f
-        val total = min(visualMax, audioMax).coerceIn(1f, 60f)
+    /** Largo de la línea de tiempo: el vídeo/GIF, o el audio si es una imagen. Reinicia el tramo a 0–10 s. */
+    private fun timelineMs(): Long =
+        if (mediaKind == StickerEngine.Kind.IMAGE) {
+            if (audioUri != null) audioDurationMs.coerceAtMost(60_000L) else 10_000L
+        } else {
+            mediaDurationMs
+        }
 
-        slidersLocked = true
+    private fun resetTrim() {
+        trimTotalSec = (timelineMs() / 1000f).coerceAtLeast(1f)
+        setTrim(0f, min(trimTotalSec, 10f))
+    }
 
-        b.sliderStart.value = 0f
-        b.sliderStart.valueFrom = 0f
-        b.sliderStart.valueTo = total
-        b.sliderStart.isEnabled = mediaKind != StickerEngine.Kind.IMAGE
-
-        b.sliderDuration.value = 0.5f
-        b.sliderDuration.valueFrom = 0.5f
-        b.sliderDuration.valueTo = total.coerceAtLeast(1f)
-        b.sliderDuration.value = min(total, 10f).coerceIn(0.5f, total)
-        slidersLocked = false
-
-        updateTrim(changedStart = true)
+    /** (Re)carga el editor con el archivo y el audio actuales, y arranca la reproducción. */
+    private fun loadEditor() {
+        val uri = mediaUri ?: return
+        editor.load(uri, mediaKind, mediaWidth, mediaHeight, mediaRotation, timelineMs(), audioUri)
+        editor.fit = b.chipFit.isChecked
+        resetTrim()
+        editor.play()
     }
 
     // ------------------------------------------------------------------ pickers
@@ -652,9 +665,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        trimPreview.load(uri, kind, mediaWidth, mediaHeight, mediaRotation, mediaDurationMs)
-        applyMediaToSliders()
+        b.tvEditorTitle.text = b.tvPickTitle.text
         updateAudioRow()
+        showEditor()
+        loadEditor()
     }
 
     private fun onAudioPicked(uri: Uri) {
@@ -667,8 +681,19 @@ class MainActivity : AppCompatActivity() {
             return
         }
         updateAudioRow()
-        applyMediaToSliders()
+        onAudioChanged()
         snack("Audio: ${displayName(uri)} · ${formatSeconds(audioDurationMs / 1000f)}", false)
+    }
+
+    /** Con imagen, el audio define la línea de tiempo: se recarga; con vídeo/GIF basta cambiar el audio. */
+    private fun onAudioChanged() {
+        if (mediaUri == null) return
+        if (mediaKind == StickerEngine.Kind.IMAGE) {
+            loadEditor()
+        } else {
+            editor.setAudio(audioUri)
+            setTrim(trimStartSec, trimDurSec)
+        }
     }
 
     private fun probeVideo(uri: Uri): Bitmap? {
@@ -781,17 +806,20 @@ class MainActivity : AppCompatActivity() {
             audioUri = null
             audioDurationMs = 0L
             updateAudioRow()
-            applyMediaToSliders()
+            onAudioChanged()
         }
+        b.btnChangeMedia.setOnClickListener { pickMedia.launch(arrayOf("video/*", "image/*")) }
+        b.btnEditAgain.setOnClickListener { showEditor() }
         b.btnEditPack.setOnClickListener { showPackSheet() }
         b.btnHelp.setOnClickListener { showHelpSheet() }
         b.btnRecents.setOnClickListener { showRecentsSheet() }
-        b.chipGroupFit.setOnCheckedStateChangeListener { _, _ -> trimPreview.fit = b.chipFit.isChecked }
+        b.chipGroupFit.setOnCheckedStateChangeListener { _, _ -> editor.fit = b.chipFit.isChecked }
         b.btnDoctor.setOnClickListener { showDoctorSheet() }
-        b.btnCreate.setOnClickListener { createSticker() }
+        b.btnCreate.setOnClickListener { if (inResult) showEditor() else createSticker() }
         b.btnCreateSend.setOnClickListener { createSticker(autoSend = true) }
         b.sliderSync.addOnChangeListener { _, value, _ ->
             b.tvSyncValue.text = "${value.toInt()} ms"
+            editor.setSync(value.toLong())
         }
         b.btnSendResult.setOnClickListener { sendTo("abierto") }
         b.btnSaveResult.setOnClickListener { saveResult() }
@@ -819,16 +847,17 @@ class MainActivity : AppCompatActivity() {
             return snack("Ese archivo no tiene audio: elige un audio aparte", true)
         }
 
-        var durationMs = (b.sliderDuration.value * 1000).roundToInt().toLong()
+        var durationMs = (trimDurSec * 1000).roundToInt().toLong()
         if (mediaKind != StickerEngine.Kind.IMAGE) {
-            durationMs = min(durationMs, mediaDurationMs - (b.sliderStart.value * 1000).toLong())
+            durationMs = min(durationMs, mediaDurationMs - (trimStartSec * 1000).toLong())
         }
         durationMs = min(durationMs, 60_000L)
         if (durationMs < 300) {
             return snack("El clip es demasiado corto", true)
         }
 
-        val startMs = (b.sliderStart.value * 1000).toLong()
+        val startMs = (trimStartSec * 1000).toLong()
+        editor.pause()
         val side = when {
             b.chip384.isChecked -> 384
             b.chip256.isChecked -> 256
@@ -921,6 +950,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderResult(created: StickerEngine.Result, persist: Boolean = true) {
         result = created
+        showResultMode()
         if (persist) {
             lifecycleScope.launch(Dispatchers.IO) {
                 runCatching { RecentsStore.save(this@MainActivity, created) }
@@ -951,9 +981,9 @@ class MainActivity : AppCompatActivity() {
 
         b.root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
 
-        b.creatorPane.postDelayed({
-            b.creatorPane.smoothScrollTo(0, (b.cardResult.top - 16).coerceAtLeast(0))
-        }, 220)
+        b.creatorPane.post { b.creatorPane.smoothScrollTo(0, 0) }
+        // Escucharlo nada más crearlo: animación + audio, como en WhatsApp.
+        b.cardResult.postDelayed({ if (inResult && result === created) playResult() }, 450)
 
         try {
             val dir = getExternalFilesDir(null)
@@ -981,14 +1011,86 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Reinicia la animación y reproduce el audio del sticker a la vez (vista previa de cómo sonará). */
     private fun playResult() {
+        val created = result ?: return
         val drawable = b.ivResult.drawable
         if (drawable is AnimatedImageDrawable) {
             drawable.stop()
             drawable.start()
         } else {
-            result?.let { showAnimatedPreview(it.webp) }
+            showAnimatedPreview(created.webp)
         }
+        stopResultAudio()
+        try {
+            val extension = if (created.audioMime.contains("mp4")) "m4a" else "ogg"
+            val file = File(cacheDir, "preview_result.$extension").apply { writeBytes(created.audio) }
+            resultPlayer = MediaPlayer().apply {
+                setDataSource(file.path)
+                setOnCompletionListener { stopResultAudio() }
+                prepare()
+                start()
+            }
+        } catch (e: Exception) {
+            DebugLog.e("vista previa de audio falló", e)
+            snack("No se pudo reproducir el audio", true)
+        }
+    }
+
+    private fun stopResultAudio() {
+        runCatching { resultPlayer?.release() }
+        resultPlayer = null
+    }
+
+    // ------------------------------------------------------------------ modos de la pantalla Crear
+
+    /** Sin archivo: tarjeta para elegir. Con archivo: editor. */
+    private fun showEditor() {
+        inResult = false
+        stopResultAudio()
+        val hasMedia = mediaUri != null
+        b.cardSource.visibility = if (hasMedia) View.GONE else View.VISIBLE
+        b.editorBox.visibility = if (hasMedia) View.VISIBLE else View.GONE
+        b.cardResult.visibility = View.GONE
+        if (::tiltController.isInitialized) tiltController.stop()
+        b.btnCreate.text = "Crear sticker"
+        b.btnCreateSend.visibility = View.VISIBLE
+        b.creatorPane.post { b.creatorPane.smoothScrollTo(0, 0) }
+    }
+
+    private fun showResultMode() {
+        inResult = true
+        editor.pause()
+        b.cardSource.visibility = View.GONE
+        b.editorBox.visibility = View.GONE
+        b.btnCreate.text = "Volver a editar"
+        b.btnCreateSend.visibility = View.GONE
+    }
+
+    private fun setupTools() {
+        val tools = listOf(
+            b.toolFrame to b.panelFrame,
+            b.toolAudio to b.panelAudio,
+            b.toolFormat to b.panelFormat,
+            b.toolPack to b.panelPack
+        )
+        val active = getColor(R.color.green_bright)
+        val idle = getColor(R.color.text_muted)
+        fun select(index: Int) {
+            tools.forEachIndexed { i, (button, panel) ->
+                val on = i == index
+                panel.visibility = if (on) View.VISIBLE else View.GONE
+                button.setTextColor(if (on) active else idle)
+                button.iconTint = android.content.res.ColorStateList.valueOf(if (on) active else idle)
+            }
+        }
+        tools.forEachIndexed { i, (button, _) ->
+            button.setOnClickListener {
+                b.root.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                select(i)
+            }
+        }
+        select(0)
     }
 
     // ------------------------------------------------------------------ save
@@ -1591,19 +1693,22 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::tiltController.isInitialized && result != null && tabIndex == 0) {
+        if (::tiltController.isInitialized && inResult && tabIndex == 0) {
             tiltController.start()
         }
     }
 
     override fun onPause() {
         if (::tiltController.isInitialized) tiltController.stop()
+        if (::editor.isInitialized) editor.pause()
+        stopResultAudio()
         super.onPause()
     }
 
     override fun onDestroy() {
         if (::tiltController.isInitialized) tiltController.stop()
-        if (::trimPreview.isInitialized) trimPreview.release()
+        if (::editor.isInitialized) editor.release()
+        stopResultAudio()
         try {
             b.waWebView.removeJavascriptInterface("WssBridge")
             b.waWebView.destroy()
