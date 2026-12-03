@@ -1422,24 +1422,42 @@ class MainActivity : AppCompatActivity() {
             container.addView(tv)
         }
 
-        fun run() {
-            summary.text = "Comprobando…"
-            container.removeAllViews()
+        // Al abrir en frío WhatsApp Web aún está cargando: reintentar solos antes de dar veredicto.
+        val retryMs = 2000L
+        val maxLoadAttempts = 15   // ~30 s esperando window.require
+        val maxSessionAttempts = 3 // ~6 s extra por si la sesión tarda en aparecer
+        var generation = 0
+        sheet.setOnDismissListener { generation++ }
+
+        fun run(attempt: Int = 0, myGeneration: Int = ++generation) {
+            if (myGeneration != generation || !sheet.isShowing && attempt > 0) return
+            if (attempt == 0) {
+                summary.text = "Comprobando…"
+                container.removeAllViews()
+            }
             ensureWhatsAppLoaded()
             b.waWebView.evaluateJavascript(doctorJs) { raw ->
+                if (myGeneration != generation) return@evaluateJavascript
                 val json = try {
                     JSONObject(JSONTokener(raw).nextValue() as? String ?: "{}")
                 } catch (e: Exception) {
                     JSONObject()
                 }
-                container.removeAllViews()
                 val requireReady = json.optBoolean("requireReady", false)
+                val loggedIn = json.optBoolean("loggedIn", false)
+                val stillLoading = !requireReady && attempt < maxLoadAttempts
+                val sessionPending = requireReady && !loggedIn && attempt < maxSessionAttempts
+                if (stillLoading || sessionPending) {
+                    summary.text = "Cargando WhatsApp Web… (${(attempt + 1) * retryMs / 1000} s)"
+                    b.waWebView.postDelayed({ run(attempt + 1, myGeneration) }, retryMs)
+                    return@evaluateJavascript
+                }
+                container.removeAllViews()
                 if (!requireReady) {
-                    summary.text = "WhatsApp Web no está cargado todavía. Abre la pestaña WhatsApp o pulsa Reintentar."
+                    summary.text = "WhatsApp Web no termina de cargar. Revisa tu conexión y pulsa Reintentar."
                     row("WhatsApp Web cargado", false, "sin window.require")
                     return@evaluateJavascript
                 }
-                val loggedIn = json.optBoolean("loggedIn", false)
                 row("Sesión iniciada", loggedIn, if (loggedIn) "" else "vincula WhatsApp Web")
                 row("Motor de módulos (require)", true)
 
@@ -1480,8 +1498,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        run()
         sheet.show()
+        run()
     }
 
     private fun updatePackSummary() {
