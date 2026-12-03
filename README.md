@@ -141,10 +141,9 @@ paso. El slider **Sincronía A/V** del bloque Formato mueve el audio ±200 ms.
   WhatsApp Web y de sus nombres internos, que pueden cambiar.
 - El sticker con sonido es un mensaje, no un pack: no se importa en la galería de stickers.
 - La app nativa solo puede compartir el WebP **sin audio**.
-- Rendimiento: la extracción con `MediaMetadataRetriever` tarda ~0,6 s por cuadro;
-  clips largos tardan más. Baja FPS o duración para acelerar.
-- El decoder nativo (`VideoFrameSampler`) está desactivado: en el dispositivo de
-  pruebas se queda esperando frames. No activar `USE_NATIVE_DECODER` sin probarlo.
+- Rendimiento: los cuadros se decodifican de una pasada con MediaCodec
+  (~5 s para 8 s a 12 fps). Si el dispositivo no lo soporta, se usa
+  `MediaMetadataRetriever`, mucho más lento (~0,7 s por cuadro).
 - Uso personal. Revisa los términos de WhatsApp antes de distribuirla.
 
 ## Depuración
