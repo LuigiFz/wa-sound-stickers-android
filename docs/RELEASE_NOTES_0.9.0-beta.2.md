@@ -1,15 +1,11 @@
 # Sound Stickers 0.9.0-beta.2
 
 > [!WARNING]
-> **App no oficial y bajo tu responsabilidad.** No está afiliada a WhatsApp ni a Meta. Usa
-> funciones internas de WhatsApp Web que no son públicas: WhatsApp podría considerarlo contrario
-> a sus condiciones y **limitar o suspender tu cuenta**. Úsala con moderación.
+> **App no oficial y bajo tu responsabilidad.** No está afiliada a WhatsApp ni a Meta. Usa funciones internas de WhatsApp Web que no son públicas: WhatsApp podría considerarlo contrario a sus condiciones y **limitar o suspender tu cuenta**. Úsala con moderación.
 
 ## Novedades
 
-- **Creación de stickers unas 10 veces más rápida.** Los cuadros del vídeo se decodifican de una
-  sola pasada: un clip de 8 s a 12 fps pasa de ~76 s a ~7 s. Si tu teléfono no admite el método
-  rápido, la app vuelve sola al anterior.
+- **Creación de stickers unas 10 veces más rápida.** Los cuadros del vídeo se decodifican de una sola pasada: un clip de 8 s a 12 fps pasa de ~76 s a ~7 s. Si tu teléfono no admite el método rápido, la app vuelve sola al anterior.
 - Probado con vídeo H.264 y HEVC (8 y 10 bits), a 60 fps y con vídeos grabados en vertical.
 
 ## Instalación y actualización
@@ -20,8 +16,7 @@
 
 Requiere **Android 10 o superior**.
 
-SHA-256 del APK:
-`3987fe51d567b4262f8b61dd55a3213a1f8d9be24199532b4868bf7a6353c597`
+SHA-256 del APK: `3987fe51d567b4262f8b61dd55a3213a1f8d9be24199532b4868bf7a6353c597`
 
 ## Limitaciones conocidas
 
@@ -31,6 +26,4 @@ SHA-256 del APK:
 
 ## Reportar un problema
 
-Abre el **Doctor** (icono ✓ de la cabecera) → **Copiar log**, y pégalo en un
-[issue](https://github.com/LuigiFz/wa-sound-stickers-android/issues/new/choose) junto con tu
-modelo de teléfono.
+Abre el **Doctor** (icono ✓ de la cabecera) → **Copiar log**, y pégalo en un [issue](https://github.com/LuigiFz/wa-sound-stickers-android/issues/new/choose) junto con tu modelo de teléfono.
