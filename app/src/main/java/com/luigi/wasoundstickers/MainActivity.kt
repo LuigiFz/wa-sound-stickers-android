@@ -148,7 +148,21 @@ class MainActivity : AppCompatActivity() {
         setupScrollAnimations()
         handleShareIntent(intent)
         handleDebugIntent(intent)
+        if (OnboardingController.shouldShow(this) && intent?.action != Intent.ACTION_SEND) {
+            onboarding().show()
+        }
     }
+
+    private fun onboarding() = OnboardingController(
+        activity = this,
+        webView = b.waWebView,
+        isWaReady = { waReady },
+        ensureWhatsAppLoaded = { ensureWhatsAppLoaded() },
+        showSendTab = { selectTab(1, animate = false) },
+        showCreateTab = { selectTab(0, animate = false) },
+        openWhatsApp = { openWhatsApp() },
+        pickMedia = { pickMedia.launch(arrayOf("video/*", "image/*")) }
+    )
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -1300,6 +1314,10 @@ class MainActivity : AppCompatActivity() {
         val view = layoutInflater.inflate(R.layout.sheet_help, null)
         sheet.setContentView(view)
         view.findViewById<View>(R.id.btnCloseHelp).setOnClickListener { sheet.dismiss() }
+        view.findViewById<View>(R.id.btnReplayIntro).setOnClickListener {
+            sheet.dismiss()
+            onboarding().show()
+        }
         sheet.show()
     }
 

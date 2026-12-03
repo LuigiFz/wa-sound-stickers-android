@@ -1,0 +1,236 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="28dp"
+        android:paddingEnd="28dp"
+        android:paddingTop="56dp"
+        android:paddingBottom="32dp">
+
+        <TextView
+            android:id="@+id/tvObStep"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Paso 1 de 3"
+            android:textAppearance="@style/TextAppearance.App.Eyebrow" />
+
+        <!-- Paso 1: bienvenida -->
+        <LinearLayout
+            android:id="@+id/obWelcome"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Stickers con voz, hechos en tu móvil"
+                android:textAppearance="@style/TextAppearance.App.Title" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="Convierte un vídeo, GIF o imagen en un sticker de WhatsApp que suena al tocarlo.\n\nTodo se procesa en tu teléfono: nada se sube a ningún servidor. Para enviarlo usamos tu propia sesión de WhatsApp Web dentro de la app."
+                android:textAppearance="@style/TextAppearance.App.Body" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnObStart"
+                style="@style/Widget.App.Button"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:layout_marginTop="32dp"
+                android:text="Empezar" />
+        </LinearLayout>
+
+        <!-- Paso 2: vincular WhatsApp -->
+        <LinearLayout
+            android:id="@+id/obLink"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Vincula tu WhatsApp"
+                android:textAppearance="@style/TextAppearance.App.Title" />
+
+            <TextView
+                android:id="@+id/tvObLinkIntro"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="Escribe tu número con el prefijo del país. Te daremos un código de 8 caracteres para introducirlo en WhatsApp. Solo se hace una vez."
+                android:textAppearance="@style/TextAppearance.App.Body" />
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/tilObPhone"
+                style="@style/Widget.App.TextInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:hint="Número (p. ej. +34 600 000 000)">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etObPhone"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="phone"
+                    android:maxLength="20"
+                    android:textColor="@color/text" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnObGetCode"
+                style="@style/Widget.App.Button"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:layout_marginTop="14dp"
+                android:text="Obtener código" />
+
+            <!-- Código -->
+            <LinearLayout
+                android:id="@+id/obCodeBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:background="@drawable/bg_rounded"
+                android:orientation="vertical"
+                android:padding="18dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Tu código"
+                    android:textAppearance="@style/TextAppearance.App.Eyebrow" />
+
+                <TextView
+                    android:id="@+id/tvObCode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center"
+                    android:letterSpacing="0.15"
+                    android:textColor="@color/green_bright"
+                    android:textSize="34sp"
+                    android:textStyle="bold"
+                    android:fontFamily="monospace" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnObCopyCode"
+                        style="@style/Widget.App.Button.Outlined"
+                        android:layout_width="0dp"
+                        android:layout_height="52dp"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="8dp"
+                        android:text="Copiar" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnObOpenWa"
+                        style="@style/Widget.App.Button"
+                        android:layout_width="0dp"
+                        android:layout_height="52dp"
+                        android:layout_weight="1"
+                        android:text="Abrir WhatsApp" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="Toca la notificación de WhatsApp si te llega. Si no: Ajustes → Dispositivos vinculados → Vincular un dispositivo → Vincular con el número de teléfono, e introduce el código."
+                    android:textAppearance="@style/TextAppearance.App.Subtitle" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvObLinkStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:textAppearance="@style/TextAppearance.App.Body" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnObLinkNext"
+                style="@style/Widget.App.Button"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:layout_marginTop="16dp"
+                android:text="Continuar"
+                android:visibility="gone" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnObManual"
+                style="@style/Widget.App.Button.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="18dp"
+                android:text="Prefiero hacerlo a mano" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnObLinkSkip"
+                style="@style/Widget.App.Button.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:text="Ahora no" />
+        </LinearLayout>
+
+        <!-- Paso 3: primer sticker -->
+        <LinearLayout
+            android:id="@+id/obFirst"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Crea tu primer sticker"
+                android:textAppearance="@style/TextAppearance.App.Title" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="Elige un vídeo corto con sonido. Ajusta el tramo (2–5 s va genial) y pulsa «Crear sticker».\n\nAtajo: en WhatsApp, abre un vídeo → Compartir → Sound Stickers."
+                android:textAppearance="@style/TextAppearance.App.Body" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnObPick"
+                style="@style/Widget.App.Button"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:layout_marginTop="32dp"
+                android:text="Elegir vídeo" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnObLater"
+                style="@style/Widget.App.Button.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:text="Más tarde" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

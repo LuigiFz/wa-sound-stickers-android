@@ -1,0 +1,285 @@
+package com.luigi.wasoundstickers
+
+import android.app.Activity
+import android.app.Dialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
+import android.widget.TextView
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import org.json.JSONObject
+import org.json.JSONTokener
+
+/**
+ * Onboarding de 3 pasos: bienvenida → vincular WhatsApp (asistente por número) → primer sticker.
+ *
+ * El asistente automatiza la web de WhatsApp: pulsa «Iniciar sesión con número de teléfono»,
+ * escribe el número, pulsa Siguiente y lee el código de 8 caracteres para mostrarlo en nativo.
+ * El JS corre asíncrono y deja su estado en window.__wssLink; aquí se sondea cada segundo.
+ * Si algo de la web cambia, cae al flujo manual (pestaña WhatsApp).
+ */
+class OnboardingController(
+    private val activity: Activity,
+    private val webView: WebView,
+    private val isWaReady: () -> Boolean,
+    private val ensureWhatsAppLoaded: () -> Unit,
+    private val showSendTab: () -> Unit,
+    private val showCreateTab: () -> Unit,
+    private val openWhatsApp: () -> Unit,
+    private val pickMedia: () -> Unit
+) {
+
+    companion object {
+        private const val PREFS = "wss"
+        private const val KEY_DONE = "onboarded"
+        private const val KEY_PHONE = "ob_phone"
+        private const val POLL_MS = 1000L
+        private val PHONE_RE = Regex("^\\+\\d{8,15}$")
+
+        fun shouldShow(context: Context): Boolean =
+            !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_DONE, false)
+    }
+
+    private val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var dialog: Dialog
+    private lateinit var root: View
+
+    private var step = 0
+    private var pendingNumber: String? = null
+    private var requestInFlight = false
+    private var linked = false
+
+    private val poll = object : Runnable {
+        override fun run() {
+            if (!dialog.isShowing || step != 1) return
+            tick()
+            handler.postDelayed(this, POLL_MS)
+        }
+    }
+
+    fun show(startAtLink: Boolean = false) {
+        dialog = Dialog(activity, R.style.Theme_WaSoundStickers)
+        root = activity.layoutInflater.inflate(R.layout.onboarding, null)
+        dialog.setContentView(root)
+        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        dialog.setOnCancelListener { finish() }
+
+        root.findViewById<View>(R.id.btnObStart).setOnClickListener { goTo(1) }
+
+        val phone = root.findViewById<TextInputEditText>(R.id.etObPhone)
+        phone.setText(prefs.getString(KEY_PHONE, ""))
+        root.findViewById<View>(R.id.btnObGetCode).setOnClickListener { requestCode(phone.text?.toString().orEmpty()) }
+        root.findViewById<View>(R.id.btnObCopyCode).setOnClickListener { copyCode() }
+        root.findViewById<View>(R.id.btnObOpenWa).setOnClickListener { openWhatsApp() }
+        root.findViewById<View>(R.id.btnObLinkNext).setOnClickListener { goTo(2) }
+        root.findViewById<View>(R.id.btnObLinkSkip).setOnClickListener { goTo(2) }
+        root.findViewById<View>(R.id.btnObManual).setOnClickListener {
+            finish()
+            showSendTab()
+        }
+
+        root.findViewById<View>(R.id.btnObPick).setOnClickListener {
+            finish()
+            showCreateTab()
+            pickMedia()
+        }
+        root.findViewById<View>(R.id.btnObLater).setOnClickListener {
+            finish()
+            showCreateTab()
+        }
+
+        goTo(if (startAtLink) 1 else 0)
+        dialog.show()
+    }
+
+    private fun goTo(index: Int) {
+        step = index
+        root.findViewById<TextView>(R.id.tvObStep).text = "Paso ${index + 1} de 3"
+        root.findViewById<View>(R.id.obWelcome).visibility = if (index == 0) View.VISIBLE else View.GONE
+        root.findViewById<View>(R.id.obLink).visibility = if (index == 1) View.VISIBLE else View.GONE
+        root.findViewById<View>(R.id.obFirst).visibility = if (index == 2) View.VISIBLE else View.GONE
+        if (index == 1) {
+            // WhatsApp Web solo redibuja con el WebView visible: lo dejamos activo bajo el diálogo.
+            showSendTab()
+            ensureWhatsAppLoaded()
+            status("Cargando WhatsApp Web…")
+            handler.removeCallbacks(poll)
+            handler.post(poll)
+        } else {
+            handler.removeCallbacks(poll)
+        }
+    }
+
+    private fun finish() {
+        handler.removeCallbacks(poll)
+        prefs.edit().putBoolean(KEY_DONE, true).apply()
+        if (dialog.isShowing) dialog.dismiss()
+    }
+
+    private fun status(text: String, error: Boolean = false) {
+        val tv = root.findViewById<TextView>(R.id.tvObLinkStatus)
+        tv.text = text
+        tv.setTextColor(activity.getColor(if (error) R.color.danger else R.color.text_muted))
+    }
+
+    private fun requestCode(raw: String) {
+        val number = raw.replace(Regex("[\\s\\-()]"), "")
+        val til = root.findViewById<TextInputLayout>(R.id.tilObPhone)
+        if (!PHONE_RE.matches(number)) {
+            til.error = "Incluye el prefijo del país, p. ej. +34…"
+            return
+        }
+        til.error = null
+        prefs.edit().putString(KEY_PHONE, raw.trim()).apply()
+        pendingNumber = raw.trim()
+        root.findViewById<View>(R.id.btnObGetCode).isEnabled = false
+        root.findViewById<View>(R.id.obCodeBox).visibility = View.GONE
+        status("Pidiendo el código a WhatsApp…")
+        tick()
+    }
+
+    private fun tick() {
+        if (!isWaReady()) return
+        val number = pendingNumber
+        if (number != null && !requestInFlight && !linked) {
+            requestInFlight = true
+            pendingNumber = null
+            webView.evaluateJavascript(linkJs(number)) { DebugLog.d("onboarding link: $it") }
+        }
+        webView.evaluateJavascript(STATUS_JS) { raw -> onStatus(raw) }
+    }
+
+    private fun onStatus(raw: String?) {
+        val json = try {
+            JSONObject(JSONTokener(raw).nextValue() as? String ?: "{}")
+        } catch (e: Exception) {
+            JSONObject()
+        }
+        if (json.optBoolean("logged")) return onLinked()
+        if (!requestInFlight) {
+            status(if (pendingNumber == null) "WhatsApp Web listo. Escribe tu número." else "Pidiendo el código a WhatsApp…")
+            return
+        }
+        when (json.optString("state")) {
+            "code" -> showCode(json.optString("code"))
+            "error" -> {
+                requestInFlight = false
+                root.findViewById<View>(R.id.btnObGetCode).isEnabled = true
+                val reason = json.optString("error")
+                DebugLog.d("onboarding error: $reason")
+                status(
+                    if (reason == "invalid") "WhatsApp dice que el número no es válido. Revisa el prefijo."
+                    else "No pude obtener el código automáticamente. Prueba otra vez o «Prefiero hacerlo a mano».",
+                    true
+                )
+            }
+            else -> status("Pidiendo el código a WhatsApp…")
+        }
+    }
+
+    private fun showCode(code: String) {
+        val box = root.findViewById<View>(R.id.obCodeBox)
+        val tv = root.findViewById<TextView>(R.id.tvObCode)
+        val pretty = if (code.length == 8) code.substring(0, 4) + "-" + code.substring(4) else code
+        if (tv.text.toString() != pretty) tv.text = pretty
+        box.visibility = View.VISIBLE
+        status("Esperando a que lo introduzcas en WhatsApp…")
+    }
+
+    private fun onLinked() {
+        if (linked) return
+        linked = true
+        requestInFlight = false
+        handler.removeCallbacks(poll)
+        root.findViewById<View>(R.id.obCodeBox).visibility = View.GONE
+        root.findViewById<View>(R.id.tilObPhone).visibility = View.GONE
+        root.findViewById<View>(R.id.btnObGetCode).visibility = View.GONE
+        root.findViewById<View>(R.id.btnObManual).visibility = View.GONE
+        root.findViewById<View>(R.id.btnObLinkSkip).visibility = View.GONE
+        root.findViewById<TextView>(R.id.tvObLinkIntro).text = "Tu WhatsApp está vinculado en esta app. No tendrás que repetirlo."
+        status("✓ Vinculado")
+        root.findViewById<TextView>(R.id.tvObLinkStatus).setTextColor(activity.getColor(R.color.green_bright))
+        root.findViewById<View>(R.id.btnObLinkNext).visibility = View.VISIBLE
+    }
+
+    private fun copyCode() {
+        val code = root.findViewById<TextView>(R.id.tvObCode).text.toString().replace("-", "")
+        val clip = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clip.setPrimaryClip(ClipData.newPlainText("Código WhatsApp", code))
+        status("Código copiado")
+    }
+
+    private fun linkJs(number: String): String = LINK_JS.replace("__NUM__", JSONObject.quote(number))
+}
+
+private const val STATUS_JS = """
+(function(){
+  var L = window.__wssLink || {};
+  var logged = !!document.querySelector('#pane-side, [aria-label="Lista de chats"], [aria-label="Chat list"]');
+  return JSON.stringify({state: L.state || '', code: L.code || '', error: L.error || '', logged: logged});
+})()
+"""
+
+private const val LINK_JS = """
+(function(num){
+  var L = window.__wssLink = {state: 'starting'};
+  function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+  function btn(re){
+    var n = document.querySelectorAll('[role=button],button');
+    for (var i = 0; i < n.length; i++) { if (re.test(n[i].textContent || '')) return n[i]; }
+    return null;
+  }
+  function findCode(){
+    var a = document.querySelector('[data-link-code]');
+    if (a) {
+      var c = (a.getAttribute('data-link-code') || '').replace(/[^A-Za-z0-9]/g, '');
+      if (c.length === 8) return c.toUpperCase();
+    }
+    var nodes = document.querySelectorAll('div,span');
+    for (var i = 0; i < nodes.length; i++) {
+      var t = (nodes[i].textContent || '').replace(/[\s\-]/g, '');
+      if (t.length === 8 && /^[A-Z0-9]{8}$/.test(t) && /[A-Z]/.test(t)) return t;
+    }
+    return null;
+  }
+  (async function(){
+    try {
+      var box = document.querySelector('input[type=checkbox]');
+      if (box && !box.checked) box.click();
+      var input = document.querySelector('input[type=text]');
+      for (var k = 0; k < 60 && !input; k++) {
+        var link = btn(/sesi[oó]n con n[uú]mero|log in with phone/i);
+        if (link) { link.click(); await sleep(400); }
+        else await sleep(250);
+        input = document.querySelector('input[type=text]');
+      }
+      if (!input) throw new Error('no-input');
+      var set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      input.focus();
+      set.call(input, num);
+      input.dispatchEvent(new Event('input', {bubbles: true}));
+      await sleep(600);
+      var next = btn(/^\s*(siguiente|next)\s*$/i);
+      if (!next) throw new Error('no-next');
+      next.click();
+      L.state = 'waiting';
+      for (var j = 0; j < 60; j++) {
+        await sleep(500);
+        var code = findCode();
+        if (code) { L.state = 'code'; L.code = code; return; }
+        var body = (document.body.innerText || '').toLowerCase();
+        if (/no es v[aá]lido|inv[aá]lido|not valid|invalid/.test(body)) { L.state = 'error'; L.error = 'invalid'; return; }
+      }
+      L.state = 'error'; L.error = 'timeout';
+    } catch (e) { L.state = 'error'; L.error = String(e && e.message || e); }
+  })();
+  return 'started';
+})(__NUM__)
+"""

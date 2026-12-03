@@ -59,6 +59,14 @@
             android:textAppearance="@style/TextAppearance.App.Body" />
 
         <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnReplayIntro"
+            style="@style/Widget.App.Button.Outlined"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="20dp"
+            android:text="Vincular WhatsApp / ver introducción" />
+
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnCloseHelp"
             style="@style/Widget.App.Button"
             android:layout_width="match_parent"
