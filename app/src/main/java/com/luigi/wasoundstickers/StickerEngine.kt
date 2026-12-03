@@ -50,6 +50,8 @@ object StickerEngine {
     private const val SAFE_BYTES = 900_000
     private const val MAX_STICKER_BYTES = 1_000_000
     private const val USE_NATIVE_DECODER = false
+    /** Decodificación secuencial por ByteBuffer/Image (sin Surface); cae al retriever si falla. */
+    private const val USE_SEQUENTIAL_DECODER = true
 
     fun create(
         context: Context,
@@ -204,51 +206,56 @@ object StickerEngine {
                     }
                 }
 
+                val displayW = if (rotation == 90 || rotation == 270) visualHeight else visualWidth
+                val displayH = if (rotation == 90 || rotation == 270) visualWidth else visualHeight
+                val safeW = displayW.coerceAtLeast(1)
+                val safeH = displayH.coerceAtLeast(1)
+                val scale = squareScale(side, safeW, safeH, fit)
+                val requestW = max(1, (safeW * scale).roundToInt())
+                val requestH = max(1, (safeH * scale).roundToInt())
+
+                // 1) Decodificación secuencial (rápida): una pasada por el tramo. Si falla, el retriever.
+                if (nativeFrames <= 0 && USE_SEQUENTIAL_DECODER) {
+                    val startedAt = System.currentTimeMillis()
+                    try {
+                        val encoded = arrayOfNulls<ByteArray>(count)
+                        // El códec entrega el cuadro sin girar: tamaño objetivo en esa orientación.
+                        val swap = rotation % 180 != 0
+                        val produced = SequentialDecoder.decode(
+                            context, uri, startMs, durationMs, count,
+                            targetWidth = if (swap) requestH else requestW,
+                            targetHeight = if (swap) requestW else requestH
+                        ) { index, bitmap ->
+                            val rotated = rotate(bitmap, rotation)
+                            val squared = square(rotated, side, fit)
+                            encoded[index] = encodeFrame(squared, quality)
+                            if (squared !== rotated) squared.recycle()
+                            if (rotated !== bitmap) rotated.recycle()
+                            onProgress(0.16f + 0.72f * (index + 1) / count, "Cuadro ${index + 1} de $count")
+                        }
+                        if (produced == count && encoded.all { it != null }) {
+                            encoded.forEach { frames.add(WebpMuxer.Frame(it!!, frameDuration)) }
+                            nativeFrames = count
+                            DebugLog.d("decoder secuencial: $count cuadros en ${System.currentTimeMillis() - startedAt} ms")
+                        } else {
+                            DebugLog.d("decoder secuencial incompleto ($produced/$count); usando retriever")
+                        }
+                    } catch (e: Exception) {
+                        DebugLog.e("decoder secuencial falló; usando MediaMetadataRetriever", e)
+                    }
+                }
+
+                // 2) Respaldo fiable: MediaMetadataRetriever, un cuadro cada vez.
                 if (nativeFrames <= 0) {
+                    frames.clear()
                     val retriever = MediaMetadataRetriever()
                     retriever.setDataSource(context, uri)
                     try {
-                        val displayW = if (rotation == 90 || rotation == 270) visualHeight else visualWidth
-                        val displayH = if (rotation == 90 || rotation == 270) visualWidth else visualHeight
-                        val safeW = displayW.coerceAtLeast(1)
-                        val safeH = displayH.coerceAtLeast(1)
-                        val scale = squareScale(side, safeW, safeH, fit)
-                        val requestW = max(1, (safeW * scale).roundToInt())
-                        val requestH = max(1, (safeH * scale).roundToInt())
-
                         for (i in 0 until count) {
-                            val timeMs = startMs + ((i + 0.5) * durationMs / count).toLong()
-                            val timeUs = timeMs * 1000
-
-                            val raw = try {
-                                retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST, requestW, requestH)
-                            } catch (e: Exception) {
-                                null
-                            } ?: try {
-                                retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
-                            } catch (e: Exception) {
-                                null
-                            }
-
-                            if (raw != null) {
-                                var current = raw
-                                if (current.config == Bitmap.Config.HARDWARE) {
-                                    val copy = current.copy(Bitmap.Config.ARGB_8888, false)
-                                    current.recycle()
-                                    current = copy
-                                }
-                                val rotated = orientRetrieverFrame(current, rotation, safeW, safeH)
-                                val squared = square(rotated, side, fit)
-                                frames.add(WebpMuxer.Frame(encodeFrame(squared, quality), frameDuration))
-                                if (squared !== rotated) squared.recycle()
-                                if (rotated !== current) rotated.recycle()
-                                current.recycle()
-                            }
-
-                            onProgress(
-                                0.16f + 0.72f * (i + 1) / count,
-                                "Cuadro ${i + 1} de $count"
-                            )
+                            val timeUs = (startMs + ((i + 0.5) * durationMs / count).toLong()) * 1000
+                            retrieverFrame(retriever, timeUs, requestW, requestH, rotation, safeW, safeH, side, fit, quality)
+                                ?.let { frames.add(WebpMuxer.Frame(it, frameDuration)) }
+                            onProgress(0.16f + 0.72f * (i + 1) / count, "Cuadro ${i + 1} de $count")
                         }
                     } finally {
                         retriever.release()
@@ -347,6 +354,44 @@ object StickerEngine {
         }
         return resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
             ?: throw IllegalStateException("No se pudo leer la imagen")
+    }
+
+    /** Un cuadro del vídeo ya orientado, cuadrado y codificado; null si el retriever no lo da. */
+    private fun retrieverFrame(
+        retriever: MediaMetadataRetriever,
+        timeUs: Long,
+        requestW: Int,
+        requestH: Int,
+        rotation: Int,
+        displayW: Int,
+        displayH: Int,
+        side: Int,
+        fit: Boolean,
+        quality: Int
+    ): ByteArray? {
+        val raw = try {
+            retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST, requestW, requestH)
+        } catch (e: Exception) {
+            null
+        } ?: try {
+            retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+        } catch (e: Exception) {
+            null
+        } ?: return null
+
+        var current = raw
+        if (current.config == Bitmap.Config.HARDWARE) {
+            val copy = current.copy(Bitmap.Config.ARGB_8888, false)
+            current.recycle()
+            current = copy
+        }
+        val rotated = orientRetrieverFrame(current, rotation, displayW, displayH)
+        val squared = square(rotated, side, fit)
+        val data = encodeFrame(squared, quality)
+        if (squared !== rotated) squared.recycle()
+        if (rotated !== current) rotated.recycle()
+        current.recycle()
+        return data
     }
 
     /** Llenar (fit=false): cubre el cuadrado y recorta lo que sobra. Encajar: cabe entero, bordes transparentes. */
