@@ -19,6 +19,7 @@ import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.UUID
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -65,10 +66,11 @@ object StickerEngine {
         visualHeight: Int,
         visualRotation: Int,
         syncMs: Long = 0,
+        fit: Boolean = false,
         onProgress: (Float, String) -> Unit
     ): Result {
         require(durationMs >= 200) { "El clip es demasiado corto" }
-        DebugLog.d("create kind=$kind start=${startMs}ms dur=${durationMs}ms audioAparte=${audioUri != null} side=$side fps=$fps sync=$syncMs")
+        DebugLog.d("create kind=$kind start=${startMs}ms dur=${durationMs}ms audioAparte=${audioUri != null} side=$side fps=$fps sync=$syncMs fit=$fit")
 
         onProgress(0.02f, "Preparando audio…")
         val audioStart = ((if (audioUri == null) startMs else 0L) + syncMs).coerceAtLeast(0L)
@@ -88,7 +90,7 @@ object StickerEngine {
         var frames = buildFrames(
             context, visualUri, kind, startMs, durationMs,
             workSide, workFps, quality,
-            visualWidth, visualHeight, visualRotation, onProgress
+            visualWidth, visualHeight, visualRotation, fit, onProgress
         )
         var webp = WebpMuxer.build(frames, workSide, exif)
         DebugLog.d("primer mux: frames=${frames.size} side=$workSide fps=$workFps bytes=${webp.size}")
@@ -107,7 +109,7 @@ object StickerEngine {
                 frames = buildFrames(
                     context, visualUri, kind, startMs, durationMs,
                     workSide, workFps, quality,
-                    visualWidth, visualHeight, visualRotation, onProgress
+                    visualWidth, visualHeight, visualRotation, fit, onProgress
                 )
             } else {
                 break
@@ -151,6 +153,7 @@ object StickerEngine {
         visualWidth: Int,
         visualHeight: Int,
         visualRotation: Int,
+        fit: Boolean,
         onProgress: (Float, String) -> Unit
     ): List<WebpMuxer.Frame> {
         val count = if (kind == Kind.IMAGE) {
@@ -183,7 +186,7 @@ object StickerEngine {
                             rotation = rotation
                         ) { bitmap ->
                             val rotated = rotate(bitmap, rotation)
-                            val squared = square(rotated, side)
+                            val squared = square(rotated, side, fit)
                             frames.add(WebpMuxer.Frame(encodeFrame(squared, quality), frameDuration))
                             if (squared !== rotated) squared.recycle()
                             if (rotated !== bitmap) rotated.recycle()
@@ -209,7 +212,7 @@ object StickerEngine {
                         val displayH = if (rotation == 90 || rotation == 270) visualWidth else visualHeight
                         val safeW = displayW.coerceAtLeast(1)
                         val safeH = displayH.coerceAtLeast(1)
-                        val scale = max(side.toFloat() / safeW, side.toFloat() / safeH)
+                        val scale = squareScale(side, safeW, safeH, fit)
                         val requestW = max(1, (safeW * scale).roundToInt())
                         val requestH = max(1, (safeH * scale).roundToInt())
 
@@ -235,7 +238,7 @@ object StickerEngine {
                                     current = copy
                                 }
                                 val rotated = rotate(current, rotation)
-                                val squared = square(rotated, side)
+                                val squared = square(rotated, side, fit)
                                 frames.add(WebpMuxer.Frame(encodeFrame(squared, quality), frameDuration))
                                 if (squared !== rotated) squared.recycle()
                                 if (rotated !== current) rotated.recycle()
@@ -263,7 +266,7 @@ object StickerEngine {
                 val movieH = movie.height().coerceAtLeast(1)
                 val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(bitmap)
-                val scale = max(side.toFloat() / movieW, side.toFloat() / movieH)
+                val scale = squareScale(side, movieW, movieH, fit)
 
                 for (i in 0 until count) {
                     val time = ((startMs + ((i + 0.5) * durationMs / count).toLong()) % gifDuration).toInt()
@@ -282,7 +285,7 @@ object StickerEngine {
 
             Kind.IMAGE -> {
                 val bitmap = decodeImage(context, uri, side)
-                val squared = square(bitmap, side)
+                val squared = square(bitmap, side, fit)
                 frames.add(WebpMuxer.Frame(encodeFrame(squared, quality), frameDuration))
                 if (squared !== bitmap) squared.recycle()
                 bitmap.recycle()
@@ -346,11 +349,18 @@ object StickerEngine {
             ?: throw IllegalStateException("No se pudo leer la imagen")
     }
 
-    private fun square(source: Bitmap, side: Int): Bitmap {
+    /** Llenar (fit=false): cubre el cuadrado y recorta lo que sobra. Encajar: cabe entero, bordes transparentes. */
+    fun squareScale(side: Int, width: Int, height: Int, fit: Boolean): Float {
+        val sx = side.toFloat() / width.coerceAtLeast(1)
+        val sy = side.toFloat() / height.coerceAtLeast(1)
+        return if (fit) min(sx, sy) else max(sx, sy)
+    }
+
+    private fun square(source: Bitmap, side: Int, fit: Boolean): Bitmap {
         if (source.width == side && source.height == side) return source
         val output = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
-        val scale = max(side.toFloat() / source.width, side.toFloat() / source.height)
+        val scale = squareScale(side, source.width, source.height, fit)
         val drawW = source.width * scale
         val drawH = source.height * scale
         val left = (side - drawW) / 2f
@@ -360,7 +370,7 @@ object StickerEngine {
         return output
     }
 
-    private fun rotate(source: Bitmap, degrees: Int): Bitmap {
+    internal fun rotate(source: Bitmap, degrees: Int): Bitmap {
         if (degrees % 360 == 0) return source
         val matrix = Matrix().apply { postRotate(degrees.toFloat()) }
         return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)

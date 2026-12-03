@@ -312,6 +312,62 @@
                                 android:textAppearance="@style/TextAppearance.App.Mono" />
                         </LinearLayout>
 
+                        <!-- Vista previa del recorte: encuadre + aspecto + tira de miniaturas -->
+                        <LinearLayout
+                            android:id="@+id/trimPreviewBox"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <com.luigi.wasoundstickers.CropPreviewView
+                                android:id="@+id/cropPreview"
+                                android:layout_width="match_parent"
+                                android:layout_height="240dp"
+                                android:background="@drawable/bg_rounded"
+                                android:contentDescription="Encuadre del sticker" />
+
+                            <TextView
+                                android:id="@+id/tvAspectInfo"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:textAppearance="@style/TextAppearance.App.Mono" />
+
+                            <com.google.android.material.chip.ChipGroup
+                                android:id="@+id/chipGroupFit"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                app:singleSelection="true"
+                                app:selectionRequired="true"
+                                app:chipSpacingHorizontal="8dp">
+
+                                <com.google.android.material.chip.Chip
+                                    android:id="@+id/chipFill"
+                                    style="@style/Widget.App.Chip"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:checked="true"
+                                    android:text="Llenar (recorta)" />
+
+                                <com.google.android.material.chip.Chip
+                                    android:id="@+id/chipFit"
+                                    style="@style/Widget.App.Chip"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Encajar (completo)" />
+                            </com.google.android.material.chip.ChipGroup>
+
+                            <com.luigi.wasoundstickers.FilmstripView
+                                android:id="@+id/filmstrip"
+                                android:layout_width="match_parent"
+                                android:layout_height="56dp"
+                                android:layout_marginTop="10dp"
+                                android:contentDescription="Tramo elegido del vídeo; desliza para moverlo" />
+                        </LinearLayout>
+
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
