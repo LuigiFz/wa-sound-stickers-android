@@ -35,7 +35,11 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.content.ClipboardManager
 import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import org.json.JSONTokener
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
@@ -753,6 +757,7 @@ class MainActivity : AppCompatActivity() {
         }
         b.btnEditPack.setOnClickListener { showPackSheet() }
         b.btnHelp.setOnClickListener { showHelpSheet() }
+        b.btnDoctor.setOnClickListener { showDoctorSheet() }
         b.btnCreate.setOnClickListener { createSticker() }
         b.btnCreateSend.setOnClickListener { createSticker(autoSend = true) }
         b.sliderSync.addOnChangeListener { _, value, _ ->
@@ -1300,6 +1305,109 @@ class MainActivity : AppCompatActivity() {
         val view = layoutInflater.inflate(R.layout.sheet_help, null)
         sheet.setContentView(view)
         view.findViewById<View>(R.id.btnCloseHelp).setOnClickListener { sheet.dismiss() }
+        sheet.show()
+    }
+
+    private val doctorJs = """
+        (function(){
+          function has(name){ try { return !!(window.require && window.require(name)); } catch(e){ return false; } }
+          function prop(name){ try { return window.require("WAWebABProps").getABPropConfigValue(name) === true; } catch(e){ return false; } }
+          var loggedIn = false;
+          try {
+            var U = window.require("WAWebUserPrefsMeUser");
+            var me = (U.getMaybeMeUser && U.getMaybeMeUser()) || (U.getMe && U.getMe()) || null;
+            loggedIn = !!me;
+          } catch(e){}
+          if (!loggedIn) { try { loggedIn = !!document.querySelector('#pane-side, [data-icon="chat"], [aria-label="Lista de chats"]'); } catch(e){} }
+          var mods = ["WAWebABProps","WAWebSoundStickerUtils","WAWebMediaPrep","WAWebUploadManagerMainThread","WAWebChatCollection","WAWebMediaOpaqueData","WAWebAck"];
+          var m = {}; for (var i=0;i<mods.length;i++) m[mods[i]] = has(mods[i]);
+          var props = ["sound_stickers_consumption_enabled","sound_stickers_creation_enabled","sound_stickers_audio_playing_enabled"];
+          var p = {}; for (var j=0;j<props.length;j++) p[props[j]] = prop(props[j]);
+          return JSON.stringify({
+            url: location.href,
+            requireReady: typeof window.require === "function",
+            loggedIn: loggedIn,
+            modules: m,
+            abProps: p
+          });
+        })();
+    """.trimIndent()
+
+    private fun showDoctorSheet() {
+        val sheet = BottomSheetDialog(this)
+        val view = layoutInflater.inflate(R.layout.sheet_doctor, null)
+        sheet.setContentView(view)
+        val summary = view.findViewById<TextView>(R.id.tvDoctorSummary)
+        val container = view.findViewById<LinearLayout>(R.id.doctorContainer)
+
+        fun row(label: String, ok: Boolean, detail: String = "") {
+            val tv = TextView(this)
+            tv.text = "${if (ok) "✓" else "✗"}  $label" + if (detail.isNotEmpty()) "  ·  $detail" else ""
+            tv.setTextColor(getColor(if (ok) R.color.green_bright else R.color.danger))
+            tv.textSize = 14f
+            tv.setPadding(0, 10, 0, 10)
+            container.addView(tv)
+        }
+
+        fun run() {
+            summary.text = "Comprobando…"
+            container.removeAllViews()
+            ensureWhatsAppLoaded()
+            b.waWebView.evaluateJavascript(doctorJs) { raw ->
+                val json = try {
+                    JSONObject(JSONTokener(raw).nextValue() as? String ?: "{}")
+                } catch (e: Exception) {
+                    JSONObject()
+                }
+                container.removeAllViews()
+                val requireReady = json.optBoolean("requireReady", false)
+                if (!requireReady) {
+                    summary.text = "WhatsApp Web no está cargado todavía. Abre la pestaña WhatsApp o pulsa Reintentar."
+                    row("WhatsApp Web cargado", false, "sin window.require")
+                    return@evaluateJavascript
+                }
+                val loggedIn = json.optBoolean("loggedIn", false)
+                row("Sesión iniciada", loggedIn, if (loggedIn) "" else "vincula WhatsApp Web")
+                row("Motor de módulos (require)", true)
+
+                val modules = json.optJSONObject("modules") ?: JSONObject()
+                var modOk = 0
+                val modKeys = modules.keys().asSequence().toList()
+                for (name in modKeys) {
+                    val present = modules.optBoolean(name)
+                    if (present) modOk++
+                    row(name, present)
+                }
+
+                val props = json.optJSONObject("abProps") ?: JSONObject()
+                for (name in props.keys()) {
+                    row(name, props.optBoolean(name), if (props.optBoolean(name)) "activa" else "se fuerza al enviar")
+                }
+
+                summary.text = when {
+                    !loggedIn -> "Sin sesión: vincula WhatsApp Web para poder enviar."
+                    modOk >= 1 -> "Conexión lista. $modOk/${modKeys.size} módulos cargados."
+                    else -> "Sesión activa, módulos sin cargar aún (se cargan al enviar)."
+                }
+            }
+        }
+
+        view.findViewById<View>(R.id.btnRetryDoctor).setOnClickListener { run() }
+        view.findViewById<View>(R.id.btnCloseDoctor).setOnClickListener { sheet.dismiss() }
+        view.findViewById<View>(R.id.btnCopyLog).setOnClickListener {
+            try {
+                val dir = getExternalFilesDir(null) ?: filesDir
+                val log = java.io.File(dir, "debug.log")
+                val text = if (log.exists()) log.readText() else "(log vacío)"
+                val clip = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                clip.setPrimaryClip(ClipData.newPlainText("Sound Stickers log", text))
+                snack("Log copiado al portapapeles", false)
+            } catch (e: Exception) {
+                snack("No se pudo copiar el log", true)
+            }
+        }
+
+        run()
         sheet.show()
     }
 
