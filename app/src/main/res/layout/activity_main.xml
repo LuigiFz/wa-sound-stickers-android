@@ -1,0 +1,1079 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    tools:context=".MainActivity">
+
+    <com.luigi.wasoundstickers.AuroraView
+        android:id="@+id/aurora"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:fitsSystemWindows="true">
+
+    <!-- Header -->
+    <LinearLayout
+        android:id="@+id/headerBlock"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="20dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="18dp"
+        android:paddingBottom="14dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/headerEyebrow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Sound Stickers"
+                android:textAppearance="@style/TextAppearance.App.Eyebrow" />
+
+            <com.luigi.wasoundstickers.RevealTextView
+                android:id="@+id/headerTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Crea stickers con voz"
+                android:textAppearance="@style/TextAppearance.App.Title" />
+
+            <TextView
+                android:id="@+id/headerSubtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Local · sin nube · 1 MB"
+                android:textAppearance="@style/TextAppearance.App.Subtitle" />
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnHelp"
+            style="@style/Widget.Material3.Button.IconButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="Cómo funciona"
+            app:icon="@drawable/ic_help"
+            app:iconSize="22dp"
+            app:iconTint="@color/text_muted"
+            app:backgroundTint="@color/glass"
+            app:strokeColor="@color/glass_stroke"
+            app:strokeWidth="1dp"
+            app:cornerRadius="24dp" />
+    </LinearLayout>
+
+    <!-- Segmented control -->
+    <FrameLayout
+        android:id="@+id/segTrack"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginStart="20dp"
+        android:layout_marginEnd="20dp"
+        android:background="@drawable/bg_segment_track"
+        android:padding="4dp">
+
+        <View
+            android:id="@+id/segIndicator"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_segment_indicator" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tabCreate"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:text="Crear"
+                android:textColor="@color/tab_text"
+                android:textSize="14sp"
+                android:fontFamily="sans-serif-medium"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <TextView
+                android:id="@+id/tabSend"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:text="WhatsApp"
+                android:textColor="@color/tab_text"
+                android:textSize="14sp"
+                android:fontFamily="sans-serif-medium"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <!-- ============================== CREATOR ============================== -->
+        <View
+            android:id="@+id/topFade"
+            android:layout_width="match_parent"
+            android:layout_height="26dp"
+            android:layout_gravity="top"
+            android:background="@drawable/bg_top_fade"
+            android:clickable="false"
+            android:focusable="false" />
+
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/creatorPane"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:paddingTop="18dp"
+            android:paddingBottom="24dp"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <!-- 01 Fuente -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:cardCornerRadius="28dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="18dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Fuente"
+                                android:textAppearance="@style/TextAppearance.App.Section" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="01"
+                                android:textAppearance="@style/TextAppearance.App.Mono" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/boxPick"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:background="@drawable/bg_dashed"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:padding="22dp">
+
+                            <ImageView
+                                android:id="@+id/ivSource"
+                                android:layout_width="match_parent"
+                                android:layout_height="132dp"
+                                android:visibility="gone"
+                                android:scaleType="centerCrop"
+                                android:contentDescription="Vista previa de la fuente"
+                                android:background="@drawable/bg_rounded"
+                                android:clipToOutline="true" />
+
+                            <ImageView
+                                android:id="@+id/ivPickIcon"
+                                android:layout_width="34dp"
+                                android:layout_height="34dp"
+                                android:src="@drawable/ic_movie"
+                                app:tint="@color/green"
+                                android:contentDescription="Elegir archivo" />
+
+                            <TextView
+                                android:id="@+id/tvPickTitle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:text="Elige un vídeo, GIF o imagen"
+                                android:textColor="@color/text"
+                                android:textSize="15sp"
+                                android:fontFamily="sans-serif-medium" />
+
+                            <TextView
+                                android:id="@+id/tvPickHint"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="MP4 · WebM · JPG · PNG · GIF"
+                                android:textAppearance="@style/TextAppearance.App.Mono" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvSourceMeta"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:visibility="gone"
+                            android:textAppearance="@style/TextAppearance.App.Mono" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- 02 Recorte -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    app:cardCornerRadius="28dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="18dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Recorte"
+                                android:textAppearance="@style/TextAppearance.App.Section" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="02"
+                                android:textAppearance="@style/TextAppearance.App.Mono" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+
+                            <ImageView
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:src="@drawable/ic_music"
+                                app:tint="@color/amber"
+                                android:contentDescription="Audio" />
+
+                            <TextView
+                                android:id="@+id/tvAudioInfo"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:layout_marginStart="10dp"
+                                android:maxLines="1"
+                                android:ellipsize="end"
+                                android:text="Audio del propio vídeo"
+                                android:textAppearance="@style/TextAppearance.App.Mono" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnPickAudio"
+                                style="@style/Widget.App.Button.Outlined"
+                                android:layout_width="wrap_content"
+                                android:layout_height="38dp"
+                                android:minHeight="38dp"
+                                android:text="Elegir"
+                                android:textSize="12sp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnClearAudio"
+                                style="@style/Widget.Material3.Button.IconButton"
+                                android:layout_width="38dp"
+                                android:layout_height="38dp"
+                                android:layout_marginStart="4dp"
+                                android:visibility="gone"
+                                android:contentDescription="Quitar audio"
+                                app:icon="@drawable/ic_close"
+                                app:iconSize="18dp"
+                                app:iconTint="@color/text_muted" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Inicio"
+                                android:textAppearance="@style/TextAppearance.App.Body" />
+
+                            <TextView
+                                android:id="@+id/tvStartValue"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="0.0 s"
+                                android:textColor="@color/green_bright"
+                                android:fontFamily="monospace" />
+                        </LinearLayout>
+
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderStart"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:valueFrom="0"
+                            android:valueTo="60"
+                            android:value="0" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Duración"
+                                android:textAppearance="@style/TextAppearance.App.Body" />
+
+                            <TextView
+                                android:id="@+id/tvDurationValue"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="10.0 s"
+                                android:textColor="@color/green_bright"
+                                android:fontFamily="monospace" />
+                        </LinearLayout>
+
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderDuration"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:valueFrom="0.5"
+                            android:valueTo="60"
+                            android:value="10" />
+
+                        <TextView
+                            android:id="@+id/tvTrimRange"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:paddingTop="6dp"
+                            android:paddingBottom="6dp"
+                            android:background="@drawable/bg_pill"
+                            android:text="0:00 → 0:10"
+                            android:textAppearance="@style/TextAppearance.App.Mono" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- 03 Formato -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    app:cardCornerRadius="28dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="18dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Formato"
+                                android:textAppearance="@style/TextAppearance.App.Section" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="03"
+                                android:textAppearance="@style/TextAppearance.App.Mono" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:text="Tamaño"
+                            android:textAppearance="@style/TextAppearance.App.Body" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupSide"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            app:singleSelection="true"
+                            app:selectionRequired="true"
+                            app:chipSpacingHorizontal="8dp">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip512"
+                                style="@style/Widget.App.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:checked="true"
+                                android:text="512 px" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip384"
+                                style="@style/Widget.App.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="384 px" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip256"
+                                style="@style/Widget.App.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="256 px" />
+                        </com.google.android.material.chip.ChipGroup>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:text="Cuadros por segundo"
+                            android:textAppearance="@style/TextAppearance.App.Body" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupFps"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            app:singleSelection="true"
+                            app:selectionRequired="true"
+                            app:chipSpacingHorizontal="8dp">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip30"
+                                style="@style/Widget.App.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="30" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip20"
+                                style="@style/Widget.App.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="20" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip12"
+                                style="@style/Widget.App.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:checked="true"
+                                android:text="12" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip8"
+                                style="@style/Widget.App.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="8" />
+                        </com.google.android.material.chip.ChipGroup>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:text="Sincronía A/V"
+                            android:textAppearance="@style/TextAppearance.App.Body" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Audio adelantado / atrasado"
+                                android:textAppearance="@style/TextAppearance.App.Mono" />
+
+                            <TextView
+                                android:id="@+id/tvSyncValue"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="0 ms"
+                                android:textColor="@color/green_bright"
+                                android:fontFamily="monospace" />
+                        </LinearLayout>
+
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderSync"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:stepSize="10"
+                            android:valueFrom="-200"
+                            android:valueTo="200"
+                            android:value="0" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="Máximo 1 MB por sticker · 512 px es el estándar de WhatsApp"
+                            android:textAppearance="@style/TextAppearance.App.Mono" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- 04 Pack -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    app:cardCornerRadius="28dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:padding="18dp">
+
+                        <ImageView
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:src="@drawable/ic_pack"
+                            app:tint="@color/amber"
+                            android:contentDescription="Pack" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="14dp"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Pack y autor"
+                                android:textAppearance="@style/TextAppearance.App.Section" />
+
+                            <TextView
+                                android:id="@+id/tvPackSummary"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:maxLines="1"
+                                android:ellipsize="end"
+                                android:text="Opcional · sin nombre"
+                                android:textAppearance="@style/TextAppearance.App.Mono" />
+                        </LinearLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnEditPack"
+                            style="@style/Widget.App.Button.Outlined"
+                            android:layout_width="wrap_content"
+                            android:layout_height="44dp"
+                            android:minHeight="44dp"
+                            android:text="Editar"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Resultado -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardResult"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:visibility="gone"
+                    app:cardBackgroundColor="@color/glass_strong"
+                    app:cardCornerRadius="28dp"
+                    app:strokeColor="#6630D158"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="18dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Sticker listo"
+                                android:textAppearance="@style/TextAppearance.App.Section" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="10dp"
+                                android:paddingTop="5dp"
+                                android:paddingBottom="5dp"
+                                android:background="@drawable/bg_pill_green"
+                                android:text="1 MB MAX"
+                                android:textColor="@color/green_bright"
+                                android:textSize="10sp"
+                                android:fontFamily="sans-serif-medium"
+                                android:letterSpacing="0.1" />
+                        </LinearLayout>
+
+                        <FrameLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="176dp"
+                            android:layout_marginTop="14dp"
+                            android:background="@drawable/bg_rounded"
+                            android:clipChildren="false"
+                            android:clipToPadding="false">
+
+                            <FrameLayout
+                                android:id="@+id/tiltLayer"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:clipChildren="false"
+                                android:clipToPadding="false"
+                                android:scaleX="0.98"
+                                android:scaleY="0.98">
+
+                                <ImageView
+                                    android:id="@+id/ivResult"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:scaleType="centerInside"
+                                    android:padding="10dp"
+                                    android:contentDescription="Sticker generado" />
+
+                                <View
+                                    android:id="@+id/glare"
+                                    android:layout_width="240dp"
+                                    android:layout_height="240dp"
+                                    android:layout_gravity="center"
+                                    android:alpha="0"
+                                    android:background="@drawable/glare_radial"
+                                    android:clickable="false"
+                                    android:focusable="false" />
+                            </FrameLayout>
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnPlayResult"
+                                style="@style/Widget.Material3.Button.IconButton.Filled"
+                                android:layout_width="44dp"
+                                android:layout_height="44dp"
+                                android:layout_gravity="bottom|end"
+                                android:layout_margin="10dp"
+                                android:contentDescription="Reproducir animación"
+                                app:icon="@drawable/ic_play"
+                                app:iconSize="20dp"
+                                app:backgroundTint="@color/green"
+                                app:iconTint="@color/on_green" />
+                        </FrameLayout>
+
+                        <TextView
+                            android:id="@+id/tvResultMeta"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:textAppearance="@style/TextAppearance.App.Mono" />
+
+                        <TextView
+                            android:id="@+id/tvResultSizes"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:textAppearance="@style/TextAppearance.App.Mono" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnSendResult"
+                                style="@style/Widget.App.Button"
+                                android:layout_width="0dp"
+                                android:layout_height="54dp"
+                                android:layout_weight="1"
+                                android:text="Enviar"
+                                app:icon="@drawable/ic_send"
+                                app:iconGravity="textStart"
+                                app:iconTint="@color/on_green" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnSaveResult"
+                                style="@style/Widget.App.Button.Outlined"
+                                android:layout_width="0dp"
+                                android:layout_height="54dp"
+                                android:layout_marginStart="10dp"
+                                android:layout_weight="1"
+                                android:text="Guardar" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnOpenWhatsApp"
+                                style="@style/Widget.App.Button.Outlined"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_weight="1.15"
+                                android:minHeight="48dp"
+                                android:maxLines="1"
+                                android:text="Abrir WhatsApp"
+                                android:textSize="12sp"
+                                app:icon="@drawable/ic_chat"
+                                app:iconGravity="textStart"
+                                app:iconSize="18dp"
+                                app:iconPadding="4dp"
+                                app:iconTint="@color/green" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnShareWebp"
+                                style="@style/Widget.Material3.Button.TextButton"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_marginStart="8dp"
+                                android:layout_weight="0.85"
+                                android:minHeight="48dp"
+                                android:maxLines="1"
+                                android:text="Compartir"
+                                android:textColor="@color/text_muted"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Compartir envía solo el WebP; el audio viaja únicamente al enviar desde WhatsApp Web."
+                            android:textAppearance="@style/TextAppearance.App.Mono" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSendQuickGroup"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:layout_marginTop="4dp"
+                            android:minHeight="48dp"
+                            android:text="Enviar a un grupo"
+                            android:textColor="@color/green_bright"
+                            android:textSize="13sp"
+                            app:icon="@drawable/ic_send"
+                            app:iconGravity="textStart"
+                            app:iconSize="18dp"
+                            app:iconTint="@color/green_bright" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
+
+        <!-- ============================== SENDER ============================== -->
+        <LinearLayout
+            android:id="@+id/senderPane"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone"
+            android:orientation="vertical"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:paddingTop="18dp"
+            android:paddingBottom="14dp">
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="28dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:src="@drawable/ic_chat"
+                            app:tint="@color/green"
+                            android:contentDescription="WhatsApp Web" />
+
+                        <TextView
+                            android:id="@+id/tvSenderHint"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="12dp"
+                            android:text="En el mismo teléfono usa «Iniciar sesión con número de teléfono»: el QR necesita otro dispositivo. Luego abre un chat y vuelve aquí."
+                            android:textAppearance="@style/TextAppearance.App.Body" />
+                    </LinearLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnPhoneLogin"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="44dp"
+                        android:layout_gravity="end"
+                        android:minHeight="44dp"
+                        android:text="Usar código de teléfono"
+                        android:textColor="@color/green_bright"
+                        android:textSize="13sp" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:layout_marginTop="12dp"
+                app:cardCornerRadius="28dp"
+                app:cardBackgroundColor="@color/glass">
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:padding="2dp">
+
+                    <WebView
+                        android:id="@+id/waWebView"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent" />
+
+                    <TextView
+                        android:id="@+id/tvWebPlaceholder"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:visibility="gone"
+                        android:text="Cargando WhatsApp Web…"
+                        android:textAppearance="@style/TextAppearance.App.Body" />
+
+                    <com.luigi.wasoundstickers.SkeletonView
+                        android:id="@+id/waSkeleton"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent" />
+                </FrameLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swForward"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:checked="true"
+                android:text="Abrir «Reenviar» al terminar"
+                android:textColor="@color/text"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnSendOpen"
+                    style="@style/Widget.App.Button"
+                    android:layout_width="0dp"
+                    android:layout_height="54dp"
+                    android:layout_weight="1"
+                    android:text="Enviar al chat"
+                    app:icon="@drawable/ic_send"
+                    app:iconGravity="textStart"
+                    app:iconTint="@color/on_green" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnSendSelf"
+                    style="@style/Widget.App.Button.Outlined"
+                    android:layout_width="0dp"
+                    android:layout_height="54dp"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:text="Enviar a mí" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSendGroup"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:minHeight="44dp"
+                android:text="Enviar a un grupo…"
+                android:textColor="@color/text_muted"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/tvSenderStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:background="@drawable/bg_pill"
+                android:text="Sin conexión"
+                android:textAppearance="@style/TextAppearance.App.Mono" />
+        </LinearLayout>
+
+        <!-- Busy overlay -->
+        <LinearLayout
+            android:id="@+id/busyOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/scrim"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <com.google.android.material.progressindicator.CircularProgressIndicator
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                app:indicatorColor="@color/green"
+                app:trackColor="@color/surface_3"
+                app:indicatorSize="48dp" />
+
+            <TextView
+                android:id="@+id/tvBusy"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="Procesando…"
+                android:textAppearance="@style/TextAppearance.App.Body" />
+        </LinearLayout>
+
+    </FrameLayout>
+
+    <!-- Bottom bar -->
+    <LinearLayout
+        android:id="@+id/bottomBarCreate"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_bottom_bar"
+        android:orientation="vertical"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="16dp">
+
+        <LinearLayout
+            android:id="@+id/progressRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Preparando…"
+                android:textAppearance="@style/TextAppearance.App.Mono" />
+
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/progress"
+                android:layout_width="match_parent"
+                android:layout_height="6dp"
+                android:layout_marginTop="8dp"
+                app:trackCornerRadius="3dp"
+                app:trackThickness="6dp"
+                app:indicatorColor="@color/green"
+                app:trackColor="@color/surface_3" />
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnCreateSend"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginBottom="4dp"
+            android:minHeight="44dp"
+            android:text="Crear y enviar a un grupo"
+            android:textColor="@color/green_bright"
+            android:textSize="13sp"
+            app:icon="@drawable/ic_send"
+            app:iconGravity="textStart"
+            app:iconSize="18dp"
+            app:iconTint="@color/green_bright" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnCreate"
+            style="@style/Widget.App.Button"
+            android:layout_width="match_parent"
+            android:layout_height="58dp"
+            android:text="Crear sticker"
+            android:textSize="16sp"
+            app:icon="@drawable/ic_arrow"
+            app:iconGravity="end"
+            app:iconTint="@color/on_green" />
+    </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

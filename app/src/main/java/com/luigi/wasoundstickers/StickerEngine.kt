@@ -1,0 +1,436 @@
+package com.luigi.wasoundstickers
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Movie
+import android.graphics.Paint
+import android.graphics.RectF
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
+import java.util.UUID
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Orquestador: audio -> Opus/Ogg, cuadros -> WebP animado con EXIF de WhatsApp.
+ * Todo ocurre en el dispositivo; no hay red ni servidores.
+ */
+object StickerEngine {
+
+    enum class Kind { VIDEO, GIF, IMAGE }
+
+    data class Result(
+        val webp: ByteArray,
+        val audio: ByteArray,
+        val audioMime: String,
+        val audioContainer: String,
+        val side: Int,
+        val fps: Int,
+        val frames: Int,
+        val durationMs: Long,
+        val seconds: Int,
+        val packName: String,
+        val publisher: String,
+        val audioBitrate: Int
+    ) {
+        val animated: Boolean get() = frames > 1
+    }
+
+    private const val SAFE_BYTES = 900_000
+    private const val MAX_STICKER_BYTES = 1_000_000
+    private const val USE_NATIVE_DECODER = false
+
+    fun create(
+        context: Context,
+        visualUri: Uri,
+        kind: Kind,
+        startMs: Long,
+        durationMs: Long,
+        audioUri: Uri?,
+        side: Int,
+        fps: Int,
+        packName: String,
+        publisher: String,
+        visualWidth: Int,
+        visualHeight: Int,
+        visualRotation: Int,
+        syncMs: Long = 0,
+        onProgress: (Float, String) -> Unit
+    ): Result {
+        require(durationMs >= 200) { "El clip es demasiado corto" }
+        DebugLog.d("create kind=$kind start=${startMs}ms dur=${durationMs}ms audioAparte=${audioUri != null} side=$side fps=$fps sync=$syncMs")
+
+        onProgress(0.02f, "Preparando audio…")
+        val audioStart = ((if (audioUri == null) startMs else 0L) + syncMs).coerceAtLeast(0L)
+        val encodedAudio = AudioPipeline.encode(context, audioUri ?: visualUri, audioStart, durationMs)
+        DebugLog.d("audio listo: ${encodedAudio.container} ${encodedAudio.bytes.size}B ${encodedAudio.mimeType}")
+        onProgress(0.16f, "Audio ${encodedAudio.container.uppercase()} listo")
+
+        val soundSha = Base64.encodeToString(
+            MessageDigest.getInstance("SHA-256").digest(encodedAudio.bytes),
+            Base64.NO_WRAP
+        )
+        val exif = buildExif(packName, publisher, soundSha)
+
+        var workSide = side
+        var workFps = fps
+        var quality = 72
+        var frames = buildFrames(
+            context, visualUri, kind, startMs, durationMs,
+            workSide, workFps, quality,
+            visualWidth, visualHeight, visualRotation, onProgress
+        )
+        var webp = WebpMuxer.build(frames, workSide, exif)
+        DebugLog.d("primer mux: frames=${frames.size} side=$workSide fps=$workFps bytes=${webp.size}")
+
+        var attempt = 0
+        while (webp.size > SAFE_BYTES && attempt < 7) {
+            attempt++
+            DebugLog.d("ajuste #$attempt frames=${frames.size} side=$workSide fps=$workFps bytes=${webp.size}")
+            if (frames.size > 2) {
+                frames = halveFrames(frames, durationMs)
+                workFps = max(1, workFps / 2)
+            } else if (workSide > 160) {
+                workSide = max(160, workSide * 3 / 4)
+                quality = 60
+                onProgress(0.2f, "Reduciendo a ${workSide}px…")
+                frames = buildFrames(
+                    context, visualUri, kind, startMs, durationMs,
+                    workSide, workFps, quality,
+                    visualWidth, visualHeight, visualRotation, onProgress
+                )
+            } else {
+                break
+            }
+            webp = WebpMuxer.build(frames, workSide, exif)
+        }
+
+        if (webp.size > MAX_STICKER_BYTES) {
+            throw IllegalStateException("El sticker pasa de 1 MB. Recorta el clip o elige 256 px.")
+        }
+
+        onProgress(1f, "Sticker listo")
+        DebugLog.d("resultado: webp=${webp.size} audio=${encodedAudio.bytes.size} side=$workSide fps=$workFps frames=${frames.size}")
+        return Result(
+            webp = webp,
+            audio = encodedAudio.bytes,
+            audioMime = encodedAudio.mimeType,
+            audioContainer = encodedAudio.container,
+            side = workSide,
+            fps = workFps,
+            frames = frames.size,
+            durationMs = durationMs,
+            seconds = encodedAudio.seconds,
+            packName = packName,
+            publisher = publisher,
+            audioBitrate = encodedAudio.bitrate
+        )
+    }
+
+    // ------------------------------------------------------------------ cuadros
+
+    private fun buildFrames(
+        context: Context,
+        uri: Uri,
+        kind: Kind,
+        startMs: Long,
+        durationMs: Long,
+        side: Int,
+        fps: Int,
+        quality: Int,
+        visualWidth: Int,
+        visualHeight: Int,
+        visualRotation: Int,
+        onProgress: (Float, String) -> Unit
+    ): List<WebpMuxer.Frame> {
+        val count = if (kind == Kind.IMAGE) {
+            1
+        } else {
+            max(1, (durationMs * fps / 1000.0).roundToInt()).coerceAtMost(600)
+        }
+        val frameDuration = if (kind == Kind.IMAGE) {
+            durationMs.toInt().coerceAtLeast(10)
+        } else {
+            max(10, (durationMs / count).toInt())
+        }
+
+        val frames = ArrayList<WebpMuxer.Frame>(count)
+        DebugLog.d("buildFrames kind=$kind count=$count side=$side fps=$fps calidad=$quality")
+
+        when (kind) {
+            Kind.VIDEO -> {
+                val rotation = ((visualRotation % 360) + 360) % 360
+                var nativeFrames = 0
+                if (USE_NATIVE_DECODER) {
+                    try {
+                        nativeFrames = VideoFrameSampler.sample(
+                            context = context,
+                            uri = uri,
+                            startMs = startMs,
+                            durationMs = durationMs,
+                            fps = fps,
+                            side = side,
+                            rotation = rotation
+                        ) { bitmap ->
+                            val rotated = rotate(bitmap, rotation)
+                            val squared = square(rotated, side)
+                            frames.add(WebpMuxer.Frame(encodeFrame(squared, quality), frameDuration))
+                            if (squared !== rotated) squared.recycle()
+                            if (rotated !== bitmap) rotated.recycle()
+                            onProgress(
+                                0.16f + 0.72f * frames.size.coerceAtMost(count) / count,
+                                "Cuadro ${frames.size} de $count"
+                            )
+                            true
+                        }
+                        DebugLog.d("decoder nativo: $nativeFrames cuadros")
+                    } catch (e: Exception) {
+                        DebugLog.e("decoder nativo falló; usando MediaMetadataRetriever", e)
+                        frames.clear()
+                        nativeFrames = 0
+                    }
+                }
+
+                if (nativeFrames <= 0) {
+                    val retriever = MediaMetadataRetriever()
+                    retriever.setDataSource(context, uri)
+                    try {
+                        val displayW = if (rotation == 90 || rotation == 270) visualHeight else visualWidth
+                        val displayH = if (rotation == 90 || rotation == 270) visualWidth else visualHeight
+                        val safeW = displayW.coerceAtLeast(1)
+                        val safeH = displayH.coerceAtLeast(1)
+                        val scale = max(side.toFloat() / safeW, side.toFloat() / safeH)
+                        val requestW = max(1, (safeW * scale).roundToInt())
+                        val requestH = max(1, (safeH * scale).roundToInt())
+
+                        for (i in 0 until count) {
+                            val timeMs = startMs + ((i + 0.5) * durationMs / count).toLong()
+                            val timeUs = timeMs * 1000
+
+                            val raw = try {
+                                retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST, requestW, requestH)
+                            } catch (e: Exception) {
+                                null
+                            } ?: try {
+                                retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                            } catch (e: Exception) {
+                                null
+                            }
+
+                            if (raw != null) {
+                                var current = raw
+                                if (current.config == Bitmap.Config.HARDWARE) {
+                                    val copy = current.copy(Bitmap.Config.ARGB_8888, false)
+                                    current.recycle()
+                                    current = copy
+                                }
+                                val rotated = rotate(current, rotation)
+                                val squared = square(rotated, side)
+                                frames.add(WebpMuxer.Frame(encodeFrame(squared, quality), frameDuration))
+                                if (squared !== rotated) squared.recycle()
+                                if (rotated !== current) rotated.recycle()
+                                current.recycle()
+                            }
+
+                            onProgress(
+                                0.16f + 0.72f * (i + 1) / count,
+                                "Cuadro ${i + 1} de $count"
+                            )
+                        }
+                    } finally {
+                        retriever.release()
+                    }
+                }
+            }
+
+            Kind.GIF -> {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("No se pudo leer el GIF")
+                val movie = Movie.decodeByteArray(bytes, 0, bytes.size)
+                    ?: throw IllegalStateException("Este GIF no es compatible")
+                val gifDuration = movie.duration().coerceAtLeast(1)
+                val movieW = movie.width().coerceAtLeast(1)
+                val movieH = movie.height().coerceAtLeast(1)
+                val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap)
+                val scale = max(side.toFloat() / movieW, side.toFloat() / movieH)
+
+                for (i in 0 until count) {
+                    val time = ((startMs + ((i + 0.5) * durationMs / count).toLong()) % gifDuration).toInt()
+                    bitmap.eraseColor(Color.TRANSPARENT)
+                    canvas.save()
+                    canvas.translate((side - movieW * scale) / 2f, (side - movieH * scale) / 2f)
+                    canvas.scale(scale, scale)
+                    movie.setTime(time)
+                    movie.draw(canvas, 0f, 0f)
+                    canvas.restore()
+                    frames.add(WebpMuxer.Frame(encodeFrame(bitmap, quality), frameDuration))
+                    onProgress(0.16f + 0.72f * (i + 1) / count, "Cuadro ${i + 1} de $count")
+                }
+                bitmap.recycle()
+            }
+
+            Kind.IMAGE -> {
+                val bitmap = decodeImage(context, uri, side)
+                val squared = square(bitmap, side)
+                frames.add(WebpMuxer.Frame(encodeFrame(squared, quality), frameDuration))
+                if (squared !== bitmap) squared.recycle()
+                bitmap.recycle()
+                onProgress(0.88f, "Imagen lista")
+            }
+        }
+
+        if (frames.isEmpty()) throw IllegalStateException("No se pudo extraer ningún cuadro")
+        if (kind == Kind.IMAGE) return frames
+
+        val perFrame = max(10, (durationMs / frames.size).toInt())
+        val timed = frames.map { WebpMuxer.Frame(it.data, perFrame) }
+        return dedupe(timed)
+    }
+
+    private fun dedupe(frames: List<WebpMuxer.Frame>): List<WebpMuxer.Frame> {
+        val out = ArrayList<WebpMuxer.Frame>(frames.size)
+        for (frame in frames) {
+            val last = out.lastOrNull()
+            if (last != null && last.data.contentEquals(frame.data)) {
+                out[out.size - 1] = WebpMuxer.Frame(
+                    last.data,
+                    (last.durationMs + frame.durationMs).coerceAtMost(0xFFFFFF)
+                )
+            } else {
+                out.add(frame)
+            }
+        }
+        return out
+    }
+
+    private fun halveFrames(frames: List<WebpMuxer.Frame>, durationMs: Long): List<WebpMuxer.Frame> {
+        val kept = ArrayList<WebpMuxer.Frame>((frames.size + 1) / 2)
+        var i = 0
+        while (i < frames.size) {
+            kept.add(frames[i])
+            i += 2
+        }
+        val per = max(10, (durationMs / kept.size).toInt())
+        return kept.map { WebpMuxer.Frame(it.data, per) }
+    }
+
+    // ------------------------------------------------------------------ imagen
+
+    private fun decodeImage(context: Context, uri: Uri, target: Int): Bitmap {
+        val resolver = context.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw IllegalStateException("No se pudo leer la imagen")
+        }
+        var sample = 1
+        val maxDimension = max(bounds.outWidth, bounds.outHeight)
+        while (maxDimension / sample > target * 2) sample *= 2
+
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            ?: throw IllegalStateException("No se pudo leer la imagen")
+    }
+
+    private fun square(source: Bitmap, side: Int): Bitmap {
+        if (source.width == side && source.height == side) return source
+        val output = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        val scale = max(side.toFloat() / source.width, side.toFloat() / source.height)
+        val drawW = source.width * scale
+        val drawH = source.height * scale
+        val left = (side - drawW) / 2f
+        val top = (side - drawH) / 2f
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        canvas.drawBitmap(source, null, RectF(left, top, left + drawW, top + drawH), paint)
+        return output
+    }
+
+    private fun rotate(source: Bitmap, degrees: Int): Bitmap {
+        if (degrees % 360 == 0) return source
+        val matrix = Matrix().apply { postRotate(degrees.toFloat()) }
+        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+    }
+
+    private fun encodeFrame(bitmap: Bitmap, quality: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        @Suppress("DEPRECATION")
+        val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Bitmap.CompressFormat.WEBP_LOSSY
+        } else {
+            Bitmap.CompressFormat.WEBP
+        }
+        val safe = if (bitmap.config == Bitmap.Config.HARDWARE) {
+            bitmap.copy(Bitmap.Config.ARGB_8888, false)
+        } else {
+            bitmap
+        }
+        if (!safe.compress(format, quality.coerceIn(1, 100), out)) {
+            if (safe !== bitmap) safe.recycle()
+            throw IllegalStateException("No se pudo codificar el cuadro WebP")
+        }
+        if (safe !== bitmap) safe.recycle()
+        return out.toByteArray()
+    }
+
+    // ------------------------------------------------------------------ EXIF
+
+    private fun buildExif(packName: String, publisher: String, soundSha: String): ByteArray {
+        val name = packName.trim().take(128)
+        val author = publisher.trim().take(128)
+        val meta = JSONObject()
+        meta.put("sticker-pack-id", packId(name, author))
+        if (name.isNotEmpty()) meta.put("sticker-pack-name", name)
+        if (author.isNotEmpty()) meta.put("sticker-pack-publisher", author)
+        meta.put("emojis", JSONArray().put("🔊"))
+        meta.put("sound-sha256", soundSha)
+
+        val json = meta.toString().toByteArray(Charsets.UTF_8)
+        val out = ByteArray(26 + json.size)
+        out[0] = 0x4D
+        out[1] = 0x4D
+        out[2] = 0x00
+        out[3] = 0x2A
+        writeIntBe(out, 4, 8)
+        writeShortBe(out, 8, 1)
+        writeShortBe(out, 10, 0x5741)
+        writeShortBe(out, 12, 7)
+        writeIntBe(out, 14, json.size)
+        writeIntBe(out, 18, 26)
+        writeIntBe(out, 22, 0)
+        json.copyInto(out, 26)
+        return out
+    }
+
+    private fun packId(name: String, author: String): String {
+        if (name.isEmpty() && author.isEmpty()) return UUID.randomUUID().toString()
+        val seed = "stickers-con-sonido|$name|$author".toByteArray(Charsets.UTF_8)
+        return UUID.nameUUIDFromBytes(seed).toString()
+    }
+
+    private fun writeIntBe(out: ByteArray, offset: Int, value: Int) {
+        out[offset] = ((value shr 24) and 0xFF).toByte()
+        out[offset + 1] = ((value shr 16) and 0xFF).toByte()
+        out[offset + 2] = ((value shr 8) and 0xFF).toByte()
+        out[offset + 3] = (value and 0xFF).toByte()
+    }
+
+    private fun writeShortBe(out: ByteArray, offset: Int, value: Int) {
+        out[offset] = ((value shr 8) and 0xFF).toByte()
+        out[offset + 1] = (value and 0xFF).toByte()
+    }
+}

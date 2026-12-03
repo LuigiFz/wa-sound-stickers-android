@@ -1,0 +1,1404 @@
+package com.luigi.wasoundstickers
+
+import android.annotation.SuppressLint
+import android.animation.ValueAnimator
+import android.app.Activity
+import android.content.ClipData
+import android.content.ContentValues
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.ImageDecoder
+import android.graphics.Movie
+import android.graphics.drawable.AnimatedImageDrawable
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.SystemClock
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.util.Base64
+import android.view.HapticFeedbackConstants
+import android.view.View
+import android.view.animation.PathInterpolator
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.EditText
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
+import androidx.lifecycle.lifecycleScope
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
+import com.google.android.material.textfield.TextInputEditText
+import com.luigi.wasoundstickers.databinding.ActivityMainBinding
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.nio.ByteBuffer
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var b: ActivityMainBinding
+
+    private var mediaUri: Uri? = null
+    private var mediaKind = StickerEngine.Kind.VIDEO
+    private var mediaDurationMs = 0L
+    private var mediaWidth = 0
+    private var mediaHeight = 0
+    private var mediaRotation = 0
+
+    private var audioUri: Uri? = null
+    private var audioDurationMs = 0L
+
+    private var packName = ""
+    private var publisher = ""
+    private var quickGroup = ""
+    private lateinit var tiltController: TiltController
+
+    private var result: StickerEngine.Result? = null
+    private var pending: PendingSticker? = null
+    private var pendingConfig: JSONObject? = null
+
+    private var waLoaded = false
+    private var waReady = false
+    private var sending = false
+    private var skeletonShownAt = 0L
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var tabIndex = 0
+    private var slidersLocked = false
+
+    private val easing = PathInterpolator(0.2f, 0f, 0f, 1f)
+
+    private val pickMedia =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) onMediaPicked(uri)
+        }
+
+    private val pickAudio =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) onAudioPicked(uri)
+        }
+
+    private val fileChooser =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { activityResult ->
+            val callback = filePathCallback
+            filePathCallback = null
+            if (callback == null) return@registerForActivityResult
+            if (activityResult.resultCode == Activity.RESULT_OK) {
+                val data = activityResult.data
+                val uris: Array<Uri> = when {
+                    data?.clipData != null -> {
+                        val clip = data.clipData!!
+                        Array(clip.itemCount) { clip.getItemAt(it).uri }
+                    }
+                    data?.data != null -> arrayOf(data.data!!)
+                    else -> emptyArray()
+                }
+                callback.onReceiveValue(uris)
+            } else {
+                callback.onReceiveValue(null)
+            }
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        DebugLog.init(this)
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            DebugLog.e("CRASH en ${thread.name}", error)
+            previousHandler?.uncaughtException(thread, error)
+        }
+        b = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(b.root)
+
+        tiltController = TiltController(this, b.tiltLayer, b.glare)
+
+        setupWebView()
+        setupTabs()
+        setupSliders()
+        setupListeners()
+
+        selectTab(0, animate = false)
+        updatePackSummary()
+        updateAudioRow()
+        quickGroup = getSharedPreferences("wss", MODE_PRIVATE)
+            .getString("quick_group", "") ?: ""
+        updateQuickGroupButton()
+        setupScrollAnimations()
+        handleShareIntent(intent)
+        handleDebugIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShareIntent(intent)
+        handleDebugIntent(intent)
+    }
+
+    private fun handleShareIntent(intent: Intent?) {
+        if (intent == null || intent.action != Intent.ACTION_SEND) return
+        val extra: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
+        val uri = extra ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+        if (uri == null) return
+        DebugLog.d("share intent: $uri tipo=${intent.type}")
+        selectTab(0, animate = false)
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val name = runCatching { displayName(uri) }.getOrNull()
+                val local = copySharedToCache(uri, intent.type)
+                local to name
+            }
+            val (local, name) = result
+            if (local != null) {
+                onMediaPicked(local, intent.type, name)
+            } else {
+                onMediaPicked(uri, intent.type, name)
+                snack("No se pudo leer el archivo compartido", true)
+            }
+        }
+        snack("Archivo cargado desde WhatsApp. Ajusta y pulsa Crear sticker.", false)
+    }
+
+    private fun copySharedToCache(uri: Uri, mime: String?): Uri? {
+        return try {
+            val extension = when {
+                mime?.contains("mp4") == true -> "mp4"
+                mime?.contains("webm") == true -> "webm"
+                mime?.contains("quicktime") == true -> "mov"
+                mime == "image/gif" -> "gif"
+                mime?.startsWith("image/") == true -> "img"
+                else -> "bin"
+            }
+            val dir = File(cacheDir, "shared").apply { mkdirs() }
+            val file = File(dir, "entrada_${System.currentTimeMillis()}.$extension")
+            contentResolver.openInputStream(uri)?.use { input ->
+                file.outputStream().use { output -> input.copyTo(output) }
+            } ?: return null
+            FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        } catch (e: Exception) {
+            DebugLog.e("copySharedToCache falló", e)
+            null
+        }
+    }
+
+    private fun updateQuickGroupButton() {
+        val label = if (quickGroup.isEmpty()) "un grupo" else quickGroup
+        b.btnSendQuickGroup.text = "Enviar a $label"
+        b.btnCreateSend.text = "Crear y enviar a $label"
+    }
+
+    private fun setupScrollAnimations() {
+        val easing = PathInterpolator(0.2f, 0f, 0f, 1f)
+        val density = resources.displayMetrics.density
+        val lift = 10f * density
+
+        b.headerBlock.pivotX = 0f
+        b.headerBlock.pivotY = 0f
+        b.aurora.scaleX = 1.12f
+        b.aurora.scaleY = 1.12f
+
+        if (!ValueAnimator.areAnimatorsEnabled()) return
+
+        listOf(
+            b.headerEyebrow to 40L,
+            b.headerSubtitle to 140L,
+            b.segTrack to 210L
+        ).forEach { (view, delay) ->
+            view.alpha = 0f
+            view.translationY = lift
+            view.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setStartDelay(delay)
+                .setDuration(430)
+                .setInterpolator(easing)
+                .start()
+        }
+
+        b.headerTitle.alpha = 0f
+        b.headerTitle.translationY = lift
+        b.headerTitle.reveal = 0f
+        b.headerTitle.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setStartDelay(90L)
+            .setDuration(430)
+            .setInterpolator(easing)
+            .start()
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            startDelay = 90L
+            duration = 820L
+            interpolator = easing
+            addUpdateListener { b.headerTitle.reveal = it.animatedValue as Float }
+            start()
+        }
+
+        val content = b.creatorPane.getChildAt(0) as? android.view.ViewGroup ?: return
+        val cards = ArrayList<MaterialCardView>()
+        for (i in 0 until content.childCount) {
+            val child = content.getChildAt(i)
+            if (child is MaterialCardView && child.visibility == View.VISIBLE) cards.add(child)
+        }
+        if (cards.isEmpty()) return
+
+        cards.forEach {
+            it.alpha = 0f
+            it.translationY = 26f * density
+            it.scaleX = 0.985f
+            it.scaleY = 0.985f
+        }
+
+        val seen = HashSet<View>()
+        val reveal = {
+            val viewport = b.creatorPane.height
+            val scroll = b.creatorPane.scrollY
+            var order = 0
+            for (card in cards) {
+                if (seen.contains(card)) continue
+                val top = card.top - scroll
+                val bottom = top + card.height
+                if (bottom > 0 && top < viewport) {
+                    seen.add(card)
+                    card.animate()
+                        .alpha(1f)
+                        .translationY(0f)
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setStartDelay(order * 55L)
+                        .setDuration(480)
+                        .setInterpolator(easing)
+                        .start()
+                    order++
+                }
+            }
+        }
+
+        b.creatorPane.viewTreeObserver.addOnScrollChangedListener {
+            reveal()
+            if (tabIndex == 0) applyHeaderParallax(b.creatorPane.scrollY)
+        }
+        b.creatorPane.post { b.creatorPane.post { reveal() } }
+    }
+
+    private fun applyHeaderParallax(scrollY: Int) {
+        val density = resources.displayMetrics.density
+        val range = 180f * density
+        val progress = (scrollY / range).coerceIn(0f, 1f)
+        val maxShift = 16f * density
+        b.headerBlock.translationY = (-scrollY * 0.08f).coerceIn(-maxShift, 0f)
+        b.headerBlock.alpha = 1f - progress * 0.18f
+        val scale = 1f - progress * 0.015f
+        b.headerBlock.scaleX = scale
+        b.headerBlock.scaleY = scale
+        b.segTrack.translationY = (-scrollY * 0.02f).coerceIn(-6f * density, 0f)
+        b.aurora.translationY = (-scrollY * 0.04f).coerceIn(-60f, 0f)
+    }
+
+    private fun resetHeaderParallax() {
+        b.headerBlock.translationY = 0f
+        b.headerBlock.alpha = 1f
+        b.headerBlock.scaleX = 1f
+        b.headerBlock.scaleY = 1f
+        b.segTrack.translationY = 0f
+        b.aurora.translationY = 0f
+    }
+
+    private fun showSkeleton() {
+        b.waSkeleton.removeCallbacks(hideSkeletonRunnable)
+        skeletonShownAt = SystemClock.elapsedRealtime()
+        b.waSkeleton.animate().cancel()
+        b.waSkeleton.alpha = 1f
+        b.waSkeleton.visibility = View.VISIBLE
+    }
+
+    private val hideSkeletonRunnable = Runnable {
+        b.waSkeleton.animate()
+            .alpha(0f)
+            .setDuration(240)
+            .withEndAction { b.waSkeleton.visibility = View.GONE }
+            .start()
+    }
+
+    private fun hideSkeleton() {
+        b.waSkeleton.removeCallbacks(hideSkeletonRunnable)
+        val elapsed = SystemClock.elapsedRealtime() - skeletonShownAt
+        val delay = (450L - elapsed).coerceAtLeast(0L)
+        b.waSkeleton.postDelayed(hideSkeletonRunnable, delay)
+    }
+
+    private fun handleDebugIntent(intent: Intent?) {
+        val debuggable = (applicationInfo.flags and
+            android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (!debuggable) return
+        val direct = intent?.getStringExtra("js")
+        val encoded = intent?.getStringExtra("js_b64")
+        val js = direct ?: encoded?.let {
+            String(Base64.decode(it, Base64.NO_WRAP), Charsets.UTF_8)
+        } ?: return
+        DebugLog.d("jsHook solicitado")
+        if (!waLoaded) ensureWhatsAppLoaded()
+        b.waWebView.postDelayed({
+            b.waWebView.evaluateJavascript(js) { result ->
+                DebugLog.d("jsHook resultado: $result")
+            }
+        }, 2500)
+    }
+
+    // ------------------------------------------------------------------ tabs
+
+    private fun setupTabs() {
+        b.tabCreate.setOnClickListener { selectTab(0) }
+        b.tabSend.setOnClickListener { selectTab(1) }
+        b.segTrack.post { positionIndicator(false) }
+    }
+
+    private fun selectTab(index: Int, animate: Boolean = true) {
+        if (tabIndex == index && animate) return
+        if (animate) b.root.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+
+        val previous = tabIndex
+        tabIndex = index
+        val oldPane = if (previous == 0) b.creatorPane else b.senderPane
+        val newPane = if (index == 0) b.creatorPane else b.senderPane
+
+        b.creatorPane.animate().cancel()
+        b.senderPane.animate().cancel()
+        b.bottomBarCreate.animate().cancel()
+        b.topFade.animate().cancel()
+
+        b.tabCreate.isSelected = index == 0
+        b.tabSend.isSelected = index == 1
+        if (index == 1) ensureWhatsAppLoaded()
+
+        val density = resources.displayMetrics.density
+        val shift = 26f * density
+        val direction = if (index == 1) 1f else -1f
+
+        if (!animate) {
+            oldPane.visibility = View.GONE
+            oldPane.alpha = 1f
+            oldPane.translationX = 0f
+            newPane.visibility = View.VISIBLE
+            newPane.alpha = 1f
+            newPane.translationX = 0f
+            b.bottomBarCreate.visibility = if (index == 0) View.VISIBLE else View.GONE
+            b.bottomBarCreate.alpha = 1f
+            b.bottomBarCreate.translationY = 0f
+            b.topFade.visibility = if (index == 0) View.VISIBLE else View.GONE
+            b.topFade.alpha = 1f
+        } else {
+            newPane.visibility = View.VISIBLE
+            newPane.alpha = 0f
+            newPane.translationX = direction * shift
+            newPane.animate()
+                .alpha(1f)
+                .translationX(0f)
+                .setDuration(290)
+                .setInterpolator(easing)
+                .start()
+
+            if (oldPane.visibility == View.VISIBLE) {
+                oldPane.animate()
+                    .alpha(0f)
+                    .translationX(-direction * shift)
+                    .setDuration(200)
+                    .setInterpolator(easing)
+                    .withEndAction {
+                        oldPane.visibility = View.GONE
+                        oldPane.alpha = 1f
+                        oldPane.translationX = 0f
+                    }
+                    .start()
+            }
+
+            if (index == 0) {
+                b.bottomBarCreate.visibility = View.VISIBLE
+                b.bottomBarCreate.alpha = 0f
+                b.bottomBarCreate.translationY = 34f
+                b.bottomBarCreate.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setStartDelay(70)
+                    .setDuration(280)
+                    .setInterpolator(easing)
+                    .start()
+                b.topFade.visibility = View.VISIBLE
+                b.topFade.alpha = 0f
+                b.topFade.animate().alpha(1f).setDuration(280).start()
+            } else {
+                b.bottomBarCreate.animate()
+                    .alpha(0f)
+                    .translationY(34f)
+                    .setDuration(180)
+                    .withEndAction {
+                        b.bottomBarCreate.visibility = View.GONE
+                        b.bottomBarCreate.alpha = 1f
+                        b.bottomBarCreate.translationY = 0f
+                    }
+                    .start()
+                b.topFade.animate()
+                    .alpha(0f)
+                    .setDuration(160)
+                    .withEndAction {
+                        b.topFade.visibility = View.GONE
+                        b.topFade.alpha = 1f
+                    }
+                    .start()
+            }
+        }
+
+        if (index == 0) {
+            b.creatorPane.post { applyHeaderParallax(b.creatorPane.scrollY) }
+            if (result != null) tiltController.start() else tiltController.stop()
+        } else {
+            resetHeaderParallax()
+            tiltController.stop()
+        }
+
+        b.segTrack.post { positionIndicator(animate) }
+    }
+
+    private fun positionIndicator(animate: Boolean) {
+        val usable = b.segTrack.width - b.segTrack.paddingLeft - b.segTrack.paddingRight
+        if (usable <= 0) return
+        val half = usable / 2
+        b.segIndicator.layoutParams.width = half
+        b.segIndicator.requestLayout()
+        val targetX = (b.segTrack.paddingLeft + if (tabIndex == 0) 0 else half).toFloat()
+        if (animate) {
+            b.segIndicator.animate()
+                .x(targetX)
+                .setDuration(260)
+                .setInterpolator(easing)
+                .start()
+        } else {
+            b.segIndicator.x = targetX
+        }
+    }
+
+    // ------------------------------------------------------------------ sliders
+
+    private fun setupSliders() {
+        b.sliderStart.addOnChangeListener { _, _, _ ->
+            if (!slidersLocked) updateTrim(changedStart = true)
+        }
+        b.sliderDuration.addOnChangeListener { _, _, _ ->
+            if (!slidersLocked) updateTrim(changedStart = false)
+        }
+    }
+
+    private fun updateTrim(changedStart: Boolean) {
+        val start = b.sliderStart.value
+        val allowed = allowedDurationSec(start)
+
+        slidersLocked = true
+        val newTo = max(allowed, 0.6f)
+        if (b.sliderDuration.value > newTo) b.sliderDuration.value = newTo
+        if (b.sliderDuration.valueTo != newTo) b.sliderDuration.valueTo = newTo
+        if (changedStart && b.sliderDuration.value > newTo) b.sliderDuration.value = newTo
+        slidersLocked = false
+
+        b.tvStartValue.text = formatSeconds(start)
+        b.tvDurationValue.text = formatSeconds(b.sliderDuration.value)
+        val end = start + b.sliderDuration.value
+        b.tvTrimRange.text = "${formatClock(start)} → ${formatClock(end)}"
+    }
+
+    private fun allowedDurationSec(start: Float): Float {
+        val visualRemaining =
+            if (mediaKind == StickerEngine.Kind.IMAGE) 60f
+            else (mediaDurationMs / 1000f - start)
+        val audioLimit =
+            if (audioUri != null) audioDurationMs / 1000f
+            else 60f
+        return min(visualRemaining, audioLimit).coerceIn(0.5f, 60f)
+    }
+
+    private fun applyMediaToSliders() {
+        val visualMax =
+            if (mediaKind == StickerEngine.Kind.IMAGE) 60f
+            else (mediaDurationMs / 1000f).coerceAtLeast(1f)
+        val audioMax =
+            if (audioUri != null) (audioDurationMs / 1000f).coerceAtLeast(1f)
+            else 60f
+        val total = min(visualMax, audioMax).coerceIn(1f, 60f)
+
+        slidersLocked = true
+
+        b.sliderStart.value = 0f
+        b.sliderStart.valueFrom = 0f
+        b.sliderStart.valueTo = total
+        b.sliderStart.isEnabled = mediaKind != StickerEngine.Kind.IMAGE
+
+        b.sliderDuration.value = 0.5f
+        b.sliderDuration.valueFrom = 0.5f
+        b.sliderDuration.valueTo = total.coerceAtLeast(1f)
+        b.sliderDuration.value = min(total, 10f).coerceIn(0.5f, total)
+        slidersLocked = false
+
+        updateTrim(changedStart = true)
+    }
+
+    // ------------------------------------------------------------------ pickers
+
+    private fun onMediaPicked(uri: Uri, mimeHint: String? = null, nameHint: String? = null) {
+        try {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (e: Exception) { /* no siempre es persistible */ }
+
+        val mime = contentResolver.getType(uri) ?: mimeHint ?: ""
+        DebugLog.d("onMediaPicked mime=$mime uri=$uri")
+        val kind = when {
+            mime.startsWith("video/") -> StickerEngine.Kind.VIDEO
+            mime == "image/gif" -> StickerEngine.Kind.GIF
+            mime.startsWith("image/") -> StickerEngine.Kind.IMAGE
+            else -> {
+                snack("Formato no compatible: $mime", true)
+                return
+            }
+        }
+
+        mediaUri = uri
+        mediaKind = kind
+        mediaDurationMs = 0L
+        mediaWidth = 0
+        mediaHeight = 0
+        mediaRotation = 0
+
+        val preview = when (kind) {
+            StickerEngine.Kind.VIDEO -> probeVideo(uri)
+            StickerEngine.Kind.GIF -> probeGif(uri)
+            StickerEngine.Kind.IMAGE -> probeImage(uri)
+        }
+
+        b.ivSource.setImageBitmap(preview)
+        b.ivSource.visibility = if (preview != null) View.VISIBLE else View.GONE
+        b.ivPickIcon.visibility = View.GONE
+        b.tvPickTitle.text = nameHint ?: displayName(uri)
+        b.tvPickHint.text = mime.ifBlank { "archivo" }
+        b.tvSourceMeta.visibility = View.VISIBLE
+        b.tvSourceMeta.text = buildString {
+            when (kind) {
+                StickerEngine.Kind.VIDEO -> {
+                    append(formatSeconds(mediaDurationMs / 1000f))
+                    if (mediaWidth > 0) append(" · ${mediaWidth}×${mediaHeight}")
+                }
+                StickerEngine.Kind.GIF -> {
+                    append(formatSeconds(mediaDurationMs / 1000f))
+                    append(" · GIF animado")
+                }
+                StickerEngine.Kind.IMAGE -> {
+                    append("Imagen fija")
+                    if (mediaWidth > 0) append(" · ${mediaWidth}×${mediaHeight}")
+                }
+            }
+        }
+
+        applyMediaToSliders()
+        updateAudioRow()
+    }
+
+    private fun onAudioPicked(uri: Uri) {
+        audioUri = uri
+        audioDurationMs = probeAudioDuration(uri)
+        if (audioDurationMs <= 0) {
+            audioUri = null
+            audioDurationMs = 0
+            snack("No se pudo leer ese audio", true)
+            return
+        }
+        updateAudioRow()
+        applyMediaToSliders()
+        snack("Audio: ${displayName(uri)} · ${formatSeconds(audioDurationMs / 1000f)}", false)
+    }
+
+    private fun probeVideo(uri: Uri): Bitmap? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(this, uri)
+            mediaDurationMs =
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            mediaWidth =
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+            mediaHeight =
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            mediaRotation =
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            val frame = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            scaleDown(frame, 720)
+        } catch (e: Exception) {
+            null
+        } finally {
+            retriever.release()
+        }
+    }
+
+    private fun probeGif(uri: Uri): Bitmap? {
+        return try {
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+            val movie = Movie.decodeByteArray(bytes, 0, bytes.size) ?: return null
+            mediaDurationMs = movie.duration().toLong()
+            mediaWidth = movie.width()
+            mediaHeight = movie.height()
+            val bitmap = Bitmap.createBitmap(
+                mediaWidth.coerceAtLeast(1),
+                mediaHeight.coerceAtLeast(1),
+                Bitmap.Config.ARGB_8888
+            )
+            movie.setTime(0)
+            movie.draw(Canvas(bitmap), 0f, 0f)
+            scaleDown(bitmap, 720)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun probeImage(uri: Uri): Bitmap? {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            mediaWidth = bounds.outWidth
+            mediaHeight = bounds.outHeight
+            mediaDurationMs = 0L
+            var sample = 1
+            val maxDimension = max(bounds.outWidth, bounds.outHeight)
+            while (maxDimension / sample > 1440) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun probeAudioDuration(uri: Uri): Long {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(this, uri)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        } catch (e: Exception) {
+            0L
+        } finally {
+            retriever.release()
+        }
+    }
+
+    private fun scaleDown(source: Bitmap?, maxDimension: Int): Bitmap? {
+        if (source == null) return null
+        var safe = source
+        if (safe.config == Bitmap.Config.HARDWARE) {
+            safe = safe.copy(Bitmap.Config.ARGB_8888, false) ?: return null
+            source.recycle()
+        }
+        val largest = max(safe.width, safe.height)
+        if (largest <= maxDimension) return safe
+        val scale = maxDimension.toFloat() / largest
+        val width = max(1, (safe.width * scale).roundToInt())
+        val height = max(1, (safe.height * scale).roundToInt())
+        val scaled = Bitmap.createScaledBitmap(safe, width, height, true)
+        if (scaled !== safe) safe.recycle()
+        return scaled
+    }
+
+    private fun updateAudioRow() {
+        val separate = audioUri != null
+        b.btnClearAudio.visibility = if (separate) View.VISIBLE else View.GONE
+        b.btnPickAudio.text = if (separate) "Cambiar" else "Elegir"
+        b.tvAudioInfo.text = when {
+            separate -> "Audio aparte · ${formatSeconds(audioDurationMs / 1000f)} · ${displayName(audioUri!!)}"
+            mediaKind == StickerEngine.Kind.IMAGE -> "Una imagen necesita audio aparte"
+            else -> "Audio del propio vídeo"
+        }
+        b.tvAudioInfo.setTextColor(
+            getColor(if (!separate && mediaKind == StickerEngine.Kind.IMAGE) R.color.amber else R.color.text_muted)
+        )
+    }
+
+    // ------------------------------------------------------------------ create
+
+    private fun setupListeners() {
+        b.boxPick.setOnClickListener { pickMedia.launch(arrayOf("video/*", "image/*")) }
+        b.btnPickAudio.setOnClickListener { pickAudio.launch(arrayOf("audio/*", "video/*")) }
+        b.btnClearAudio.setOnClickListener {
+            audioUri = null
+            audioDurationMs = 0L
+            updateAudioRow()
+            applyMediaToSliders()
+        }
+        b.btnEditPack.setOnClickListener { showPackSheet() }
+        b.btnHelp.setOnClickListener { showHelpSheet() }
+        b.btnCreate.setOnClickListener { createSticker() }
+        b.btnCreateSend.setOnClickListener { createSticker(autoSend = true) }
+        b.sliderSync.addOnChangeListener { _, value, _ ->
+            b.tvSyncValue.text = "${value.toInt()} ms"
+        }
+        b.btnSendResult.setOnClickListener { sendTo("abierto") }
+        b.btnSaveResult.setOnClickListener { saveResult() }
+        b.btnPlayResult.setOnClickListener { playResult() }
+        b.btnOpenWhatsApp.setOnClickListener { openWhatsApp() }
+        b.btnShareWebp.setOnClickListener { shareWebp() }
+        b.btnSendOpen.setOnClickListener { sendTo("abierto") }
+        b.btnSendSelf.setOnClickListener { sendTo("propio") }
+        b.btnSendGroup.setOnClickListener { askGroupAndSend() }
+        b.btnSendQuickGroup.setOnClickListener {
+            if (quickGroup.isEmpty()) askGroupAndSend() else sendTo("grupo", quickGroup)
+        }
+        b.btnPhoneLogin.setOnClickListener { startPhoneLogin() }
+    }
+
+    private fun createSticker(autoSend: Boolean = false) {
+        val uri = mediaUri ?: return snack("Elige un vídeo, GIF o imagen primero", true)
+        if (mediaKind == StickerEngine.Kind.IMAGE && audioUri == null) {
+            return snack("Una imagen necesita un audio aparte", true)
+        }
+        if (mediaKind == StickerEngine.Kind.VIDEO && mediaDurationMs <= 0) {
+            return snack("No se pudo leer la duración del vídeo", true)
+        }
+        if (audioUri == null && !hasAudioTrack(uri)) {
+            return snack("Ese archivo no tiene audio: elige un audio aparte", true)
+        }
+
+        var durationMs = (b.sliderDuration.value * 1000).roundToInt().toLong()
+        if (mediaKind != StickerEngine.Kind.IMAGE) {
+            durationMs = min(durationMs, mediaDurationMs - (b.sliderStart.value * 1000).toLong())
+        }
+        durationMs = min(durationMs, 60_000L)
+        if (durationMs < 300) {
+            return snack("El clip es demasiado corto", true)
+        }
+
+        val startMs = (b.sliderStart.value * 1000).toLong()
+        val side = when {
+            b.chip384.isChecked -> 384
+            b.chip256.isChecked -> 256
+            else -> 512
+        }
+        val fps = when {
+            b.chip30.isChecked -> 30
+            b.chip20.isChecked -> 20
+            b.chip8.isChecked -> 8
+            else -> 12
+        }
+        val syncMs = b.sliderSync.value.toLong()
+
+        setBusy(true, "Procesando…")
+        updateProgress(0.01f, "Iniciando…")
+        DebugLog.d(
+            "createSticker uri=$uri kind=$mediaKind start=${startMs}ms dur=${durationMs}ms " +
+                "audio=$audioUri side=$side fps=$fps"
+        )
+
+        lifecycleScope.launch {
+            try {
+                val created = withContext(Dispatchers.Default) {
+                    StickerEngine.create(
+                        context = this@MainActivity,
+                        visualUri = uri,
+                        kind = mediaKind,
+                        startMs = startMs,
+                        durationMs = durationMs,
+                        audioUri = audioUri,
+                        side = side,
+                        fps = fps,
+                        packName = packName,
+                        publisher = publisher,
+                        visualWidth = mediaWidth,
+                        visualHeight = mediaHeight,
+                        visualRotation = mediaRotation,
+                        syncMs = syncMs
+                    ) { fraction, label ->
+                        runOnUiThread { updateProgress(fraction, label) }
+                    }
+                }
+                setBusy(false, "")
+                renderResult(created)
+                snack("Sticker creado: ${kb(created.webp.size)}", false)
+                if (autoSend) {
+                    if (quickGroup.isEmpty()) askGroupAndSend() else sendTo("grupo", quickGroup)
+                }
+            } catch (e: Exception) {
+                DebugLog.e("createSticker falló", e)
+                setBusy(false, "")
+                showError(e.message ?: "No se pudo crear el sticker")
+            }
+        }
+    }
+
+    private fun setBusy(busy: Boolean, label: String) {
+        b.btnCreate.isEnabled = !busy
+        b.tvBusy.text = label
+        b.busyOverlay.animate().cancel()
+        if (busy) {
+            b.busyOverlay.visibility = View.VISIBLE
+            b.busyOverlay.alpha = 0f
+            b.busyOverlay.animate().alpha(1f).setDuration(180).start()
+        } else {
+            b.busyOverlay.animate().alpha(0f).setDuration(180).withEndAction {
+                b.busyOverlay.visibility = View.GONE
+                b.progressRow.visibility = View.GONE
+            }.start()
+        }
+    }
+
+    private fun updateProgress(fraction: Float, label: String) {
+        b.progressRow.visibility = View.VISIBLE
+        b.tvStatus.setTextColor(getColor(R.color.text_muted))
+        b.progress.setProgressCompat((fraction * 100).roundToInt(), true)
+        b.tvStatus.text = label
+        b.tvBusy.text = label
+    }
+
+    private fun showError(message: String) {
+        b.progressRow.visibility = View.VISIBLE
+        b.tvStatus.setTextColor(getColor(R.color.danger))
+        b.tvStatus.text = "Error: $message"
+        b.progress.setProgressCompat(0, false)
+        snack(message, true)
+    }
+
+    private fun renderResult(created: StickerEngine.Result) {
+        result = created
+        b.cardResult.visibility = View.VISIBLE
+        b.cardResult.alpha = 0f
+        b.cardResult.translationY = 28f
+        b.cardResult.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(320)
+            .setInterpolator(easing)
+            .start()
+
+        b.tvResultMeta.text =
+            "${created.side}×${created.side} px · ${created.fps} fps · ${created.frames} cuadros · " +
+                formatSeconds(created.durationMs / 1000f)
+        b.tvResultSizes.text =
+            "WebP ${kb(created.webp.size)} · ${created.audioContainer.uppercase()} ${kb(created.audio.size)} · " +
+                "${created.audioBitrate / 1000} kbps"
+
+        showAnimatedPreview(created.webp)
+
+        tiltController.recenter()
+        tiltController.start()
+
+        b.root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+
+        b.creatorPane.postDelayed({
+            b.creatorPane.smoothScrollTo(0, (b.cardResult.top - 16).coerceAtLeast(0))
+        }, 220)
+
+        try {
+            val dir = getExternalFilesDir(null)
+            if (dir != null) {
+                java.io.File(dir, "last.webp").writeBytes(created.webp)
+                val extension = if (created.audioMime.contains("mp4")) "m4a" else "ogg"
+                java.io.File(dir, "last.$extension").writeBytes(created.audio)
+            }
+        } catch (e: Exception) {
+            DebugLog.e("export debug falló", e)
+        }
+    }
+
+    private fun showAnimatedPreview(bytes: ByteArray) {
+        try {
+            val source = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
+            val drawable = ImageDecoder.decodeDrawable(source)
+            b.ivResult.setImageDrawable(drawable)
+            if (drawable is AnimatedImageDrawable) {
+                drawable.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
+                drawable.start()
+            }
+        } catch (e: Exception) {
+            b.ivResult.setImageResource(R.drawable.ic_pack)
+        }
+    }
+
+    private fun playResult() {
+        val drawable = b.ivResult.drawable
+        if (drawable is AnimatedImageDrawable) {
+            drawable.stop()
+            drawable.start()
+        } else {
+            result?.let { showAnimatedPreview(it.webp) }
+        }
+    }
+
+    // ------------------------------------------------------------------ save
+
+    private fun saveResult() {
+        val created = result ?: return snack("Crea un sticker primero", true)
+        try {
+            val folder = "${Environment.DIRECTORY_DOWNLOADS}/Sound Stickers"
+            val base = "sticker_${System.currentTimeMillis()}"
+            writeDownload("$base.webp", "image/webp", created.webp, folder)
+            val extension = if (created.audioMime.contains("mp4")) "m4a" else "ogg"
+            writeDownload("$base.$extension", created.audioMime, created.audio, folder)
+            snack("Guardado en Descargas/Sound Stickers", false)
+        } catch (e: Exception) {
+            snack("No se pudo guardar: ${e.message}", true)
+        }
+    }
+
+    private fun writeDownload(name: String, mime: String, bytes: ByteArray, relativePath: String) {
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val resolver = contentResolver
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: throw IllegalStateException("Sin acceso a Descargas")
+        resolver.openOutputStream(uri)?.use { it.write(bytes) }
+            ?: throw IllegalStateException("No se pudo escribir el archivo")
+        values.clear()
+        values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
+    }
+
+    // ------------------------------------------------------------------ share / nativo
+
+    private fun openWhatsApp() {
+        for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+            val intent = packageManager.getLaunchIntentForPackage(pkg)
+            if (intent != null) {
+                try {
+                    startActivity(intent)
+                    return
+                } catch (e: Exception) { /* siguiente paquete */ }
+            }
+        }
+        snack("WhatsApp no está instalado en este teléfono", true)
+    }
+
+    private fun shareWebp() {
+        val created = result ?: return snack("Crea un sticker primero", true)
+        try {
+            val dir = File(cacheDir, "shared").apply { mkdirs() }
+            val file = File(dir, "sticker_${System.currentTimeMillis()}.webp")
+            file.writeBytes(created.webp)
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/webp"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newRawUri("sticker", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, "Compartir sticker (sin sonido)"))
+        } catch (e: Exception) {
+            DebugLog.e("shareWebp falló", e)
+            snack("No se pudo compartir: ${e.message}", true)
+        }
+    }
+
+    // ------------------------------------------------------------------ send
+
+    private fun sendTo(destination: String, groupName: String? = null) {
+        val created = result ?: return snack("Crea un sticker primero", true)
+        val config = JSONObject().apply {
+            put("destino", destination)
+            put("forward", b.swForward.isChecked)
+            put("side", created.side)
+            put("animated", created.animated)
+            put("seconds", created.seconds)
+            put("audioMime", created.audioMime)
+            if (groupName != null) put("grupo", groupName)
+        }
+        pending = PendingSticker(
+            webp = created.webp,
+            audio = created.audio,
+            audioMime = created.audioMime,
+            seconds = created.seconds,
+            side = created.side,
+            animated = created.animated,
+            frames = created.frames
+        )
+        pendingConfig = config
+        selectTab(1)
+        ensureWhatsAppLoaded()
+        if (waReady) {
+            injectNow()
+        } else {
+            setSenderStatus("Cargando WhatsApp Web…", false)
+        }
+    }
+
+    private fun injectNow() {
+        if (sending) return
+        val sticker = pending ?: return
+        val config = pendingConfig ?: return
+        if (!waReady) return
+        sending = true
+        pending = null
+        pendingConfig = null
+        setSenderStatus("Enviando… no cierres la app", false)
+        b.btnSendOpen.isEnabled = false
+        b.btnSendSelf.isEnabled = false
+        b.btnSendGroup.isEnabled = false
+        SenderInjector.send(b.waWebView, assets, sticker, config.toString())
+        b.waWebView.postDelayed({
+            if (sending) {
+                sending = false
+                setSenderStatus("Sin respuesta de WhatsApp. Revisa el chat.", true)
+                b.btnSendOpen.isEnabled = true
+                b.btnSendSelf.isEnabled = true
+                b.btnSendGroup.isEnabled = true
+            }
+        }, 90000)
+    }
+
+    private fun startPhoneLogin() {
+        if (!waReady) return snack("Espera a que cargue WhatsApp Web", true)
+        val js = """
+            (function(){
+              var nodes = document.querySelectorAll('a,button,span,div');
+              var best = null;
+              var bestLength = 999999;
+              for (var i = 0; i < nodes.length; i++) {
+                var text = (nodes[i].textContent || '').toLowerCase();
+                if (text.indexOf('número de teléfono') !== -1 ||
+                    text.indexOf('numero de telefono') !== -1 ||
+                    text.indexOf('phone number') !== -1) {
+                  if (text.length < bestLength) {
+                    best = nodes[i];
+                    bestLength = text.length;
+                  }
+                }
+              }
+              if (best) {
+                best.click();
+                return 'ok:' + best.tagName + ':' + bestLength;
+              }
+              return 'not-found';
+            })()
+        """.trimIndent()
+        b.waWebView.evaluateJavascript(js) { result ->
+            DebugLog.d("phoneLogin: $result")
+            val ok = result.contains("ok")
+            setSenderStatus(
+                if (ok) "Código: mira tu WhatsApp → Dispositivos vinculados"
+                else "No encontré el enlace; toca «Iniciar sesión con número de teléfono»",
+                !ok
+            )
+            if (ok) {
+                b.waWebView.postDelayed({
+                    b.waWebView.evaluateJavascript(
+                        "(function(){var i=document.querySelector('input');if(i){i.focus();return 'focused';}return 'no-input';})()",
+                        null
+                    )
+                }, 1800)
+            }
+        }
+    }
+
+    private fun askGroupAndSend() {
+        if (result == null) return snack("Crea un sticker primero", true)
+        val input = EditText(this).apply {
+            hint = "Nombre exacto del grupo"
+            setText(quickGroup)
+            setSelectAllOnFocus(true)
+            setPadding(48, 32, 48, 16)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Enviar a un grupo")
+            .setMessage("El grupo debe existir en tu cuenta de WhatsApp.")
+            .setView(input)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Enviar") { _, _ ->
+                val name = input.text?.toString()?.trim().orEmpty()
+                if (name.isEmpty()) {
+                    snack("Escribe el nombre del grupo", true)
+                } else {
+                    quickGroup = name
+                    getSharedPreferences("wss", MODE_PRIVATE)
+                        .edit()
+                        .putString("quick_group", name)
+                        .apply()
+                    updateQuickGroupButton()
+                    sendTo("grupo", name)
+                }
+            }
+            .show()
+    }
+
+    private fun setSenderStatus(text: String, isError: Boolean) {
+        b.tvSenderStatus.text = text
+        b.tvSenderStatus.setTextColor(getColor(if (isError) R.color.danger else R.color.text_muted))
+    }
+
+    inner class WssBridge {
+        @JavascriptInterface
+        fun post(payload: String) {
+            runOnUiThread {
+                try {
+                    val json = JSONObject(payload)
+                    val level = json.optString("level")
+                    val message = json.optString("msg")
+                    if (message.isNotEmpty()) setSenderStatus(message, level == "error")
+                    when (level) {
+                        "done" -> {
+                            sending = false
+                            b.btnSendOpen.isEnabled = true
+                            b.btnSendSelf.isEnabled = true
+                            b.btnSendGroup.isEnabled = true
+                            val bar = Snackbar.make(
+                                b.root,
+                                "Sticker enviado. Aparecerá en tu WhatsApp.",
+                                Snackbar.LENGTH_LONG
+                            )
+                            bar.setAction("Abrir") { openWhatsApp() }
+                            bar.show()
+                        }
+                        "error" -> {
+                            sending = false
+                            b.btnSendOpen.isEnabled = true
+                            b.btnSendSelf.isEnabled = true
+                            b.btnSendGroup.isEnabled = true
+                            snack(message, true)
+                        }
+                        "ok" -> snack(message, false)
+                    }
+                } catch (e: Exception) { /* mensaje no JSON */ }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ webview
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun setupWebView() {
+        val web = b.waWebView
+        with(web.settings) {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            userAgentString = DESKTOP_UA
+            loadWithOverviewMode = true
+            useWideViewPort = false
+            builtInZoomControls = true
+            displayZoomControls = false
+            setSupportMultipleWindows(false)
+            allowFileAccess = false
+            allowContentAccess = true
+            cacheMode = WebSettings.LOAD_DEFAULT
+        }
+        web.setInitialScale(60)
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
+
+        web.addJavascriptInterface(WssBridge(), "WssBridge")
+
+        web.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                showSkeleton()
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                super.onPageFinished(view, url)
+                waReady = true
+                hideSkeleton()
+                setSenderStatus("WhatsApp Web conectado", false)
+                if (pending != null && pendingConfig != null) {
+                    view.postDelayed({ injectNow() }, 1800)
+                }
+            }
+
+            override fun shouldOverrideUrlLoading(
+                view: WebView,
+                request: WebResourceRequest
+            ): Boolean {
+                return !request.url.toString().startsWith("https://web.whatsapp.com")
+            }
+        }
+
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                webView: WebView,
+                callback: ValueCallback<Array<Uri>>,
+                params: FileChooserParams
+            ): Boolean {
+                filePathCallback?.onReceiveValue(null)
+                filePathCallback = callback
+                val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = params.acceptTypes?.firstOrNull { it.isNotBlank() } ?: "*/*"
+                    putExtra(
+                        Intent.EXTRA_ALLOW_MULTIPLE,
+                        params.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+                    )
+                }
+                return try {
+                    fileChooser.launch(intent)
+                    true
+                } catch (e: Exception) {
+                    filePathCallback = null
+                    false
+                }
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest) {
+                request.grant(request.resources)
+            }
+        }
+    }
+
+    private fun ensureWhatsAppLoaded() {
+        if (waLoaded) return
+        waLoaded = true
+        showSkeleton()
+        b.waWebView.loadUrl("https://web.whatsapp.com/")
+    }
+
+    // ------------------------------------------------------------------ sheets
+
+    private fun showPackSheet() {
+        val sheet = BottomSheetDialog(this)
+        val view = layoutInflater.inflate(R.layout.sheet_pack, null)
+        sheet.setContentView(view)
+        val nameField = view.findViewById<TextInputEditText>(R.id.etPack)
+        val authorField = view.findViewById<TextInputEditText>(R.id.etAuthor)
+        nameField.setText(packName)
+        authorField.setText(publisher)
+        view.findViewById<View>(R.id.btnSavePack).setOnClickListener {
+            packName = nameField.text?.toString()?.trim().orEmpty()
+            publisher = authorField.text?.toString()?.trim().orEmpty()
+            updatePackSummary()
+            sheet.dismiss()
+        }
+        sheet.show()
+    }
+
+    private fun showHelpSheet() {
+        val sheet = BottomSheetDialog(this)
+        val view = layoutInflater.inflate(R.layout.sheet_help, null)
+        sheet.setContentView(view)
+        view.findViewById<View>(R.id.btnCloseHelp).setOnClickListener { sheet.dismiss() }
+        sheet.show()
+    }
+
+    private fun updatePackSummary() {
+        b.tvPackSummary.text = when {
+            packName.isNotBlank() && publisher.isNotBlank() -> "$packName · $publisher"
+            packName.isNotBlank() -> packName
+            publisher.isNotBlank() -> "Autor: $publisher"
+            else -> "Opcional · sin nombre"
+        }
+    }
+
+    // ------------------------------------------------------------------ utils
+
+    private fun hasAudioTrack(uri: Uri): Boolean {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(this, uri, null)
+            (0 until extractor.trackCount).any { index ->
+                extractor.getTrackFormat(index)
+                    .getString(MediaFormat.KEY_MIME)
+                    ?.startsWith("audio/") == true
+            }
+        } catch (e: Exception) {
+            false
+        } finally {
+            extractor.release()
+        }
+    }
+
+    private fun displayName(uri: Uri): String {
+        var name: String? = null
+        try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) name = cursor.getString(0)
+                }
+        } catch (e: Exception) { /* usar fallback */ }
+        return name ?: uri.lastPathSegment?.substringAfterLast('/') ?: "archivo"
+    }
+
+    private fun kb(bytes: Int): String =
+        if (bytes >= 1024 * 1024) String.format(Locale.getDefault(), "%.2f MB", bytes / 1048576f)
+        else "${max(1, bytes / 1024)} KB"
+
+    private fun formatSeconds(value: Float): String =
+        String.format(Locale.getDefault(), "%.1f s", value)
+
+    private fun formatClock(value: Float): String {
+        val total = value.roundToInt()
+        return String.format(Locale.getDefault(), "%d:%02d", total / 60, total % 60)
+    }
+
+    private fun snack(message: String, error: Boolean) {
+        val bar = Snackbar.make(b.root, message, Snackbar.LENGTH_LONG)
+        if (error) {
+            bar.setBackgroundTint(getColor(R.color.danger))
+            bar.setTextColor(getColor(R.color.on_green))
+        }
+        bar.show()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (tabIndex == 1) {
+            if (b.waWebView.canGoBack()) {
+                b.waWebView.goBack()
+                return
+            }
+            selectTab(0)
+            return
+        }
+        super.onBackPressed()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::tiltController.isInitialized && result != null && tabIndex == 0) {
+            tiltController.start()
+        }
+    }
+
+    override fun onPause() {
+        if (::tiltController.isInitialized) tiltController.stop()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        if (::tiltController.isInitialized) tiltController.stop()
+        try {
+            b.waWebView.removeJavascriptInterface("WssBridge")
+            b.waWebView.destroy()
+        } catch (e: Exception) { /* ya destruido */ }
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val DESKTOP_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    }
+}

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Design tokens: Apple dark + liquid glass -->
+    <color name="bg">#05070A</color>
+    <color name="bg_elevated">#0B1016</color>
+    <color name="glass">#A6101821</color>
+    <color name="glass_strong">#D90B1117</color>
+    <color name="surface">#0F161C</color>
+    <color name="surface_2">#141E26</color>
+    <color name="surface_3">#1B2730</color>
+    <color name="stroke">#22313B</color>
+    <color name="stroke_soft">#17232B</color>
+    <color name="glass_stroke">#26FFFFFF</color>
+    <color name="glass_highlight">#1AFFFFFF</color>
+
+    <color name="text">#F5F8FA</color>
+    <color name="text_muted">#9AAAB8</color>
+    <color name="text_faint">#5F7280</color>
+
+    <color name="green">#30D158</color>
+    <color name="green_bright">#4AE07A</color>
+    <color name="green_dim">#0E3B25</color>
+    <color name="on_green">#04160C</color>
+    <color name="amber">#FFD60A</color>
+    <color name="danger">#FF453A</color>
+
+    <color name="scrim">#B305070A</color>
+    <color name="transparent">#00000000</color>
+</resources>

@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/glass_strong">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="22dp">
+
+        <View
+            android:layout_width="40dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginBottom="18dp"
+            android:background="@drawable/bg_pill" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Cómo funciona"
+            android:textAppearance="@style/TextAppearance.App.Section" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="Un sticker con sonido son dos archivos dentro del mismo mensaje: un WebP animado y un audio Ogg/Opus. El WebP guarda en su EXIF el SHA-256 del audio. WhatsApp Web los sube juntos y los envuelve en audioStickerMessage."
+            android:textAppearance="@style/TextAppearance.App.Body" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="Pasos"
+            android:textAppearance="@style/TextAppearance.App.Section" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="1. Elige un vídeo, GIF o imagen.\n2. Recorta el tramo y ajusta tamaño y FPS.\n3. Crea el sticker: se codifica en tu teléfono, sin subir nada.\n4. Abre la pestaña WhatsApp y vincula la sesión con «Iniciar sesión con número de teléfono» (el QR necesita otro dispositivo).\n5. Abre un chat y pulsa «Enviar al chat».\n6. El sticker aparece en tu cuenta; desde la app de WhatsApp puedes reenviarlo con audio.\n\n«Compartir sin sonido» envía solo el WebP al selector de Android."
+            android:textAppearance="@style/TextAppearance.App.Body" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="Avisos"
+            android:textAppearance="@style/TextAppearance.App.Section" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="· Uso personal. No es una función oficial de WhatsApp.\n· Depende de módulos internos de WhatsApp Web y puede dejar de funcionar cuando cambien.\n· El envío se hace desde un WebView con escritorio simulado; puede pedirte iniciar sesión de nuevo.\n· Si el audio supera 1 MB o el sticker pasa de 1 MB, se recorta o se baja la calidad."
+            android:textAppearance="@style/TextAppearance.App.Body" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnCloseHelp"
+            style="@style/Widget.App.Button"
+            android:layout_width="match_parent"
+            android:layout_height="54dp"
+            android:layout_marginTop="20dp"
+            android:text="Entendido" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>
