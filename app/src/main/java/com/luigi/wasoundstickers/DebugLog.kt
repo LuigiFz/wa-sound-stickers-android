@@ -24,7 +24,10 @@ object DebugLog {
             file?.takeIf { it.exists() }?.copyTo(File(dir, "debug.prev.log"), overwrite = true)
             file?.writeText("")
         } catch (_: Exception) { }
-        d("sesión iniciada")
+        val version = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull() ?: "?"
+        d("sesión iniciada · v$version · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MODEL}")
     }
 
     @Synchronized

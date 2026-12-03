@@ -5,7 +5,11 @@ teléfono y enviarlos a tu cuenta de WhatsApp.
 
 No usa servidores: el WebP animado y el audio Ogg/Opus se generan en el dispositivo.
 
-> Proyecto personal / no comercial. No es una función oficial de WhatsApp.
+> [!WARNING]
+> **Beta, no oficial y bajo tu responsabilidad.** Esta app no está afiliada a WhatsApp ni a Meta.
+> Para enviar stickers con sonido usa tu sesión de WhatsApp Web con funciones internas que no son
+> públicas. WhatsApp podría considerarlo contrario a sus condiciones y **limitar o suspender tu
+> cuenta**. Úsala con moderación. Proyecto personal y no comercial (PolyForm Noncommercial 1.0.0).
 
 ## Qué hace
 
@@ -70,6 +74,33 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 También puedes abrirlo con Android Studio y sincronizar.
 
 APK: `app/build/outputs/apk/debug/app-debug.apk`.
+
+### Build de release firmada
+
+1. Crea tu clave **una sola vez** y guárdala fuera del repo (si la pierdes, no podrás publicar
+   actualizaciones con la misma firma):
+
+   ```powershell
+   keytool -genkeypair -v -keystore C:\ruta\segura\sound-stickers.jks -alias soundstickers -keyalg RSA -keysize 4096 -validity 10000
+   ```
+
+2. Crea `keystore.properties` en la raíz del proyecto (está en `.gitignore`, no se sube):
+
+   ```properties
+   storeFile=C:/ruta/segura/sound-stickers.jks
+   storePassword=TU_CONTRASEÑA
+   keyAlias=soundstickers
+   keyPassword=TU_CONTRASEÑA
+   ```
+
+3. Compila:
+
+   ```powershell
+   .\gradlew.bat :app:assembleRelease
+   ```
+
+APK firmado: `app/build/outputs/apk/release/app-release.apk`. Sin `keystore.properties` se genera
+`app-release-unsigned.apk` (no instalable). La build de release no incluye el hook de depuración JS.
 
 ## Uso
 

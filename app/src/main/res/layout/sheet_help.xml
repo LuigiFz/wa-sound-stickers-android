@@ -55,7 +55,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="· Uso personal. No es una función oficial de WhatsApp.\n· Depende de módulos internos de WhatsApp Web y puede dejar de funcionar cuando cambien.\n· El envío se hace desde un WebView con escritorio simulado; puede pedirte iniciar sesión de nuevo.\n· Si el audio supera 1 MB o el sticker pasa de 1 MB, se recorta o se baja la calidad."
+            android:text="· App no oficial, sin relación con WhatsApp ni Meta. Uso personal y no comercial.\n· Usa funciones internas de WhatsApp Web: WhatsApp podría considerarlo contrario a sus condiciones y limitar o suspender tu cuenta. Úsala bajo tu responsabilidad y con moderación.\n· Depende de módulos internos de WhatsApp Web y puede dejar de funcionar cuando cambien.\n· El envío se hace desde un WebView con escritorio simulado; puede pedirte iniciar sesión de nuevo.\n· Si el audio supera 1 MB o el sticker pasa de 1 MB, se recorta o se baja la calidad."
             android:textAppearance="@style/TextAppearance.App.Body" />
 
         <com.google.android.material.button.MaterialButton

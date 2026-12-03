@@ -44,11 +44,15 @@ class OnboardingController(
         private const val KEY_DONE = "onboarded"
         private const val KEY_PHONE = "ob_phone"
         private const val KEY_NOTIF_ASKED = "ob_notif_asked"
+        private const val KEY_RISK_OK = "risk_ok"
         private const val POLL_MS = 1000L
         private val PHONE_RE = Regex("^\\+\\d{8,15}$")
 
-        fun shouldShow(context: Context): Boolean =
-            !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_DONE, false)
+        /** Primera vez, o instalaciones previas que aún no aceptaron el aviso de riesgo. */
+        fun shouldShow(context: Context): Boolean {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            return !prefs.getBoolean(KEY_DONE, false) || !prefs.getBoolean(KEY_RISK_OK, false)
+        }
     }
 
     private val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -85,7 +89,15 @@ class OnboardingController(
             }
         })
 
-        root.findViewById<View>(R.id.btnObStart).setOnClickListener { goTo(1) }
+        val start = root.findViewById<View>(R.id.btnObStart)
+        val risk = root.findViewById<com.google.android.material.checkbox.MaterialCheckBox>(R.id.cbObRisk)
+        risk.isChecked = prefs.getBoolean(KEY_RISK_OK, false)
+        start.isEnabled = risk.isChecked
+        risk.setOnCheckedChangeListener { _, checked ->
+            start.isEnabled = checked
+            prefs.edit().putBoolean(KEY_RISK_OK, checked).apply()
+        }
+        start.setOnClickListener { goTo(1) }
 
         val phone = root.findViewById<TextInputEditText>(R.id.etObPhone)
         phone.setText(prefs.getString(KEY_PHONE, ""))
