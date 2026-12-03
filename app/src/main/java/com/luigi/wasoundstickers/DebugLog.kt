@@ -19,7 +19,11 @@ object DebugLog {
     fun init(context: Context) {
         val dir = context.getExternalFilesDir(null) ?: context.filesDir
         file = File(dir, "debug.log")
-        try { file?.writeText("") } catch (_: Exception) { }
+        // Conservar la sesión anterior: si la app se reinicia a mitad de un fallo, no se pierde el rastro.
+        try {
+            file?.takeIf { it.exists() }?.copyTo(File(dir, "debug.prev.log"), overwrite = true)
+            file?.writeText("")
+        } catch (_: Exception) { }
         d("sesión iniciada")
     }
 

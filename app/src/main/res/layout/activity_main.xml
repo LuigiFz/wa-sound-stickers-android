@@ -190,6 +190,7 @@
 
                 <!-- 01 Fuente -->
                 <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardSource"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     app:cardCornerRadius="28dp">
@@ -279,439 +280,480 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- 02 Recorte -->
-                <com.google.android.material.card.MaterialCardView
+                <!-- ============================ EDITOR ============================ -->
+                <LinearLayout
+                    android:id="@+id/editorBox"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    app:cardCornerRadius="28dp">
+                    android:orientation="vertical"
+                    android:visibility="gone">
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="18dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical">
-
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Recorte"
-                                android:textAppearance="@style/TextAppearance.App.Section" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="02"
-                                android:textAppearance="@style/TextAppearance.App.Mono" />
-                        </LinearLayout>
-
-                        <!-- Vista previa del recorte: encuadre + aspecto + tira de miniaturas -->
-                        <LinearLayout
-                            android:id="@+id/trimPreviewBox"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp"
-                            android:orientation="vertical"
-                            android:visibility="gone">
-
-                            <com.luigi.wasoundstickers.CropPreviewView
-                                android:id="@+id/cropPreview"
-                                android:layout_width="match_parent"
-                                android:layout_height="240dp"
-                                android:background="@drawable/bg_rounded"
-                                android:contentDescription="Encuadre del sticker" />
-
-                            <TextView
-                                android:id="@+id/tvAspectInfo"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="8dp"
-                                android:textAppearance="@style/TextAppearance.App.Mono" />
-
-                            <com.google.android.material.chip.ChipGroup
-                                android:id="@+id/chipGroupFit"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
-                                app:singleSelection="true"
-                                app:selectionRequired="true"
-                                app:chipSpacingHorizontal="8dp">
-
-                                <com.google.android.material.chip.Chip
-                                    android:id="@+id/chipFill"
-                                    style="@style/Widget.App.Chip"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:checked="true"
-                                    android:text="Llenar (recorta)" />
-
-                                <com.google.android.material.chip.Chip
-                                    android:id="@+id/chipFit"
-                                    style="@style/Widget.App.Chip"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="Encajar (completo)" />
-                            </com.google.android.material.chip.ChipGroup>
-
-                            <com.luigi.wasoundstickers.FilmstripView
-                                android:id="@+id/filmstrip"
-                                android:layout_width="match_parent"
-                                android:layout_height="56dp"
-                                android:layout_marginTop="10dp"
-                                android:contentDescription="Tramo elegido del vídeo; desliza para moverlo" />
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp"
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical">
-
-                            <ImageView
-                                android:layout_width="18dp"
-                                android:layout_height="18dp"
-                                android:src="@drawable/ic_music"
-                                app:tint="@color/amber"
-                                android:contentDescription="Audio" />
-
-                            <TextView
-                                android:id="@+id/tvAudioInfo"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:layout_marginStart="10dp"
-                                android:maxLines="1"
-                                android:ellipsize="end"
-                                android:text="Audio del propio vídeo"
-                                android:textAppearance="@style/TextAppearance.App.Mono" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnPickAudio"
-                                style="@style/Widget.App.Button.Outlined"
-                                android:layout_width="wrap_content"
-                                android:layout_height="38dp"
-                                android:minHeight="38dp"
-                                android:text="Elegir"
-                                android:textSize="12sp" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnClearAudio"
-                                style="@style/Widget.Material3.Button.IconButton"
-                                android:layout_width="38dp"
-                                android:layout_height="38dp"
-                                android:layout_marginStart="4dp"
-                                android:visibility="gone"
-                                android:contentDescription="Quitar audio"
-                                app:icon="@drawable/ic_close"
-                                app:iconSize="18dp"
-                                app:iconTint="@color/text_muted" />
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp"
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical">
-
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Inicio"
-                                android:textAppearance="@style/TextAppearance.App.Body" />
-
-                            <TextView
-                                android:id="@+id/tvStartValue"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="0.0 s"
-                                android:textColor="@color/green_bright"
-                                android:fontFamily="monospace" />
-                        </LinearLayout>
-
-                        <com.google.android.material.slider.Slider
-                            android:id="@+id/sliderStart"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:valueFrom="0"
-                            android:valueTo="60"
-                            android:value="0" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical">
-
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Duración"
-                                android:textAppearance="@style/TextAppearance.App.Body" />
-
-                            <TextView
-                                android:id="@+id/tvDurationValue"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="10.0 s"
-                                android:textColor="@color/green_bright"
-                                android:fontFamily="monospace" />
-                        </LinearLayout>
-
-                        <com.google.android.material.slider.Slider
-                            android:id="@+id/sliderDuration"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:valueFrom="0.5"
-                            android:valueTo="60"
-                            android:value="10" />
-
-                        <TextView
-                            android:id="@+id/tvTrimRange"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:paddingStart="12dp"
-                            android:paddingEnd="12dp"
-                            android:paddingTop="6dp"
-                            android:paddingBottom="6dp"
-                            android:background="@drawable/bg_pill"
-                            android:text="0:00 → 0:10"
-                            android:textAppearance="@style/TextAppearance.App.Mono" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- 03 Formato -->
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    app:cardCornerRadius="28dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="18dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical">
-
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Formato"
-                                android:textAppearance="@style/TextAppearance.App.Section" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="03"
-                                android:textAppearance="@style/TextAppearance.App.Mono" />
-                        </LinearLayout>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp"
-                            android:text="Tamaño"
-                            android:textAppearance="@style/TextAppearance.App.Body" />
-
-                        <com.google.android.material.chip.ChipGroup
-                            android:id="@+id/chipGroupSide"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            app:singleSelection="true"
-                            app:selectionRequired="true"
-                            app:chipSpacingHorizontal="8dp">
-
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chip512"
-                                style="@style/Widget.App.Chip"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:checked="true"
-                                android:text="512 px" />
-
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chip384"
-                                style="@style/Widget.App.Chip"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="384 px" />
-
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chip256"
-                                style="@style/Widget.App.Chip"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="256 px" />
-                        </com.google.android.material.chip.ChipGroup>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp"
-                            android:text="Cuadros por segundo"
-                            android:textAppearance="@style/TextAppearance.App.Body" />
-
-                        <com.google.android.material.chip.ChipGroup
-                            android:id="@+id/chipGroupFps"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            app:singleSelection="true"
-                            app:selectionRequired="true"
-                            app:chipSpacingHorizontal="8dp">
-
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chip30"
-                                style="@style/Widget.App.Chip"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="30" />
-
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chip20"
-                                style="@style/Widget.App.Chip"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="20" />
-
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chip12"
-                                style="@style/Widget.App.Chip"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:checked="true"
-                                android:text="12" />
-
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chip8"
-                                style="@style/Widget.App.Chip"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="8" />
-                        </com.google.android.material.chip.ChipGroup>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp"
-                            android:text="Sincronía A/V"
-                            android:textAppearance="@style/TextAppearance.App.Body" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical">
-
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Audio adelantado / atrasado"
-                                android:textAppearance="@style/TextAppearance.App.Mono" />
-
-                            <TextView
-                                android:id="@+id/tvSyncValue"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="0 ms"
-                                android:textColor="@color/green_bright"
-                                android:fontFamily="monospace" />
-                        </LinearLayout>
-
-                        <com.google.android.material.slider.Slider
-                            android:id="@+id/sliderSync"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:stepSize="10"
-                            android:valueFrom="-200"
-                            android:valueTo="200"
-                            android:value="0" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:text="Máximo 1 MB por sticker · 512 px es el estándar de WhatsApp"
-                            android:textAppearance="@style/TextAppearance.App.Mono" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- 04 Pack -->
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    app:cardCornerRadius="28dp">
-
+                    <!-- Barra superior: archivo + cambiar -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:padding="18dp">
+                        android:gravity="center_vertical">
 
                         <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:src="@drawable/ic_pack"
-                            app:tint="@color/amber"
-                            android:contentDescription="Pack" />
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:src="@drawable/ic_movie"
+                            app:tint="@color/green"
+                            android:contentDescription="Archivo" />
 
-                        <LinearLayout
+                        <TextView
+                            android:id="@+id/tvEditorTitle"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:layout_marginStart="14dp"
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Pack y autor"
-                                android:textAppearance="@style/TextAppearance.App.Section" />
-
-                            <TextView
-                                android:id="@+id/tvPackSummary"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:maxLines="1"
-                                android:ellipsize="end"
-                                android:text="Opcional · sin nombre"
-                                android:textAppearance="@style/TextAppearance.App.Mono" />
-                        </LinearLayout>
+                            android:layout_marginStart="10dp"
+                            android:maxLines="1"
+                            android:ellipsize="middle"
+                            android:textColor="@color/text"
+                            android:textSize="14sp"
+                            android:fontFamily="sans-serif-medium" />
 
                         <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnEditPack"
+                            android:id="@+id/btnChangeMedia"
                             style="@style/Widget.App.Button.Outlined"
                             android:layout_width="wrap_content"
-                            android:layout_height="44dp"
-                            android:minHeight="44dp"
-                            android:text="Editar"
-                            android:textSize="13sp" />
+                            android:layout_height="38dp"
+                            android:minHeight="38dp"
+                            android:text="Cambiar"
+                            android:textSize="12sp" />
                     </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Reproductor con encuadre -->
+                    <com.luigi.wasoundstickers.EditorPreview
+                        android:id="@+id/editorPreview"
+                        android:layout_width="match_parent"
+                        android:layout_height="320dp"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/bg_rounded"
+                        android:clipToOutline="true">
+
+                        <TextureView
+                            android:id="@+id/editorTexture"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent" />
+
+                        <com.luigi.wasoundstickers.CropPreviewView
+                            android:id="@+id/cropPreview"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:contentDescription="Encuadre del sticker" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPlayPause"
+                            style="@style/Widget.Material3.Button.IconButton.Filled"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:layout_gravity="bottom|end"
+                            android:layout_margin="10dp"
+                            android:contentDescription="Reproducir"
+                            app:icon="@drawable/ic_play"
+                            app:iconSize="22dp"
+                            app:backgroundTint="@color/green"
+                            app:iconTint="@color/on_green" />
+                    </com.luigi.wasoundstickers.EditorPreview>
+
+                    <!-- Tiempo del tramo -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:id="@+id/tvEditorTime"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:textColor="@color/green_bright"
+                            android:fontFamily="monospace"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/tvEditorLength"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textAppearance="@style/TextAppearance.App.Mono" />
+                    </LinearLayout>
+
+                    <!-- Línea de tiempo con asas -->
+                    <com.luigi.wasoundstickers.FilmstripView
+                        android:id="@+id/filmstrip"
+                        android:layout_width="match_parent"
+                        android:layout_height="60dp"
+                        android:layout_marginTop="8dp"
+                        android:contentDescription="Línea de tiempo: arrastra las asas para recortar" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="Arrastra las asas verdes para recortar · arrastra el centro para mover el tramo"
+                        android:textAppearance="@style/TextAppearance.App.Mono" />
+
+                    <!-- Paneles de herramientas (uno visible) -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        app:cardCornerRadius="24dp">
+
+                        <FrameLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:padding="16dp">
+
+                            <!-- Encuadre -->
+                            <LinearLayout
+                                android:id="@+id/panelFrame"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Encuadre"
+                                    android:textAppearance="@style/TextAppearance.App.Section" />
+
+                                <com.google.android.material.chip.ChipGroup
+                                    android:id="@+id/chipGroupFit"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    app:singleSelection="true"
+                                    app:selectionRequired="true"
+                                    app:chipSpacingHorizontal="8dp">
+
+                                    <com.google.android.material.chip.Chip
+                                        android:id="@+id/chipFill"
+                                        style="@style/Widget.App.Chip"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:checked="true"
+                                        android:text="Llenar (recorta)" />
+
+                                    <com.google.android.material.chip.Chip
+                                        android:id="@+id/chipFit"
+                                        style="@style/Widget.App.Chip"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="Encajar (completo)" />
+                                </com.google.android.material.chip.ChipGroup>
+
+                                <TextView
+                                    android:id="@+id/tvAspectInfo"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="6dp"
+                                    android:textAppearance="@style/TextAppearance.App.Mono" />
+                            </LinearLayout>
+
+                            <!-- Audio -->
+                            <LinearLayout
+                                android:id="@+id/panelAudio"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:visibility="gone">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Audio"
+                                    android:textAppearance="@style/TextAppearance.App.Section" />
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="10dp"
+                                    android:orientation="horizontal"
+                                    android:gravity="center_vertical">
+
+                                    <ImageView
+                                        android:layout_width="18dp"
+                                        android:layout_height="18dp"
+                                        android:src="@drawable/ic_music"
+                                        app:tint="@color/amber"
+                                        android:contentDescription="Audio" />
+
+                                    <TextView
+                                        android:id="@+id/tvAudioInfo"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:layout_marginStart="10dp"
+                                        android:maxLines="1"
+                                        android:ellipsize="end"
+                                        android:text="Audio del propio vídeo"
+                                        android:textAppearance="@style/TextAppearance.App.Mono" />
+
+                                    <com.google.android.material.button.MaterialButton
+                                        android:id="@+id/btnPickAudio"
+                                        style="@style/Widget.App.Button.Outlined"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="38dp"
+                                        android:minHeight="38dp"
+                                        android:text="Elegir"
+                                        android:textSize="12sp" />
+
+                                    <com.google.android.material.button.MaterialButton
+                                        android:id="@+id/btnClearAudio"
+                                        style="@style/Widget.Material3.Button.IconButton"
+                                        android:layout_width="38dp"
+                                        android:layout_height="38dp"
+                                        android:layout_marginStart="4dp"
+                                        android:visibility="gone"
+                                        android:contentDescription="Quitar audio"
+                                        app:icon="@drawable/ic_close"
+                                        app:iconSize="18dp"
+                                        app:iconTint="@color/text_muted" />
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="12dp"
+                                    android:orientation="horizontal"
+                                    android:gravity="center_vertical">
+
+                                    <TextView
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:text="Sincronía A/V (adelantar / atrasar audio)"
+                                        android:textAppearance="@style/TextAppearance.App.Mono" />
+
+                                    <TextView
+                                        android:id="@+id/tvSyncValue"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="0 ms"
+                                        android:textColor="@color/green_bright"
+                                        android:fontFamily="monospace" />
+                                </LinearLayout>
+
+                                <com.google.android.material.slider.Slider
+                                    android:id="@+id/sliderSync"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:stepSize="10"
+                                    android:valueFrom="-200"
+                                    android:valueTo="200"
+                                    android:value="0" />
+                            </LinearLayout>
+
+                            <!-- Formato -->
+                            <LinearLayout
+                                android:id="@+id/panelFormat"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:visibility="gone">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Tamaño"
+                                    android:textAppearance="@style/TextAppearance.App.Section" />
+
+                                <com.google.android.material.chip.ChipGroup
+                                    android:id="@+id/chipGroupSide"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="6dp"
+                                    app:singleSelection="true"
+                                    app:selectionRequired="true"
+                                    app:chipSpacingHorizontal="8dp">
+
+                                    <com.google.android.material.chip.Chip
+                                        android:id="@+id/chip512"
+                                        style="@style/Widget.App.Chip"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:checked="true"
+                                        android:text="512 px" />
+
+                                    <com.google.android.material.chip.Chip
+                                        android:id="@+id/chip384"
+                                        style="@style/Widget.App.Chip"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="384 px" />
+
+                                    <com.google.android.material.chip.Chip
+                                        android:id="@+id/chip256"
+                                        style="@style/Widget.App.Chip"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="256 px" />
+                                </com.google.android.material.chip.ChipGroup>
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="12dp"
+                                    android:text="Cuadros por segundo"
+                                    android:textAppearance="@style/TextAppearance.App.Section" />
+
+                                <com.google.android.material.chip.ChipGroup
+                                    android:id="@+id/chipGroupFps"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="6dp"
+                                    app:singleSelection="true"
+                                    app:selectionRequired="true"
+                                    app:chipSpacingHorizontal="8dp">
+
+                                    <com.google.android.material.chip.Chip
+                                        android:id="@+id/chip30"
+                                        style="@style/Widget.App.Chip"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="30" />
+
+                                    <com.google.android.material.chip.Chip
+                                        android:id="@+id/chip20"
+                                        style="@style/Widget.App.Chip"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="20" />
+
+                                    <com.google.android.material.chip.Chip
+                                        android:id="@+id/chip12"
+                                        style="@style/Widget.App.Chip"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:checked="true"
+                                        android:text="12" />
+
+                                    <com.google.android.material.chip.Chip
+                                        android:id="@+id/chip8"
+                                        style="@style/Widget.App.Chip"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="8" />
+                                </com.google.android.material.chip.ChipGroup>
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="10dp"
+                                    android:text="Máximo 1 MB por sticker · 512 px es el estándar de WhatsApp"
+                                    android:textAppearance="@style/TextAppearance.App.Mono" />
+                            </LinearLayout>
+
+                            <!-- Pack -->
+                            <LinearLayout
+                                android:id="@+id/panelPack"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical"
+                                android:visibility="gone">
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="Pack y autor"
+                                        android:textAppearance="@style/TextAppearance.App.Section" />
+
+                                    <TextView
+                                        android:id="@+id/tvPackSummary"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:maxLines="1"
+                                        android:ellipsize="end"
+                                        android:text="Opcional · sin nombre"
+                                        android:textAppearance="@style/TextAppearance.App.Mono" />
+                                </LinearLayout>
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnEditPack"
+                                    style="@style/Widget.App.Button.Outlined"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="44dp"
+                                    android:minHeight="44dp"
+                                    android:text="Editar"
+                                    android:textSize="13sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Barra de herramientas -->
+                    <LinearLayout
+                        android:id="@+id/toolBar"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/toolFrame"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="0dp"
+                            android:layout_height="64dp"
+                            android:layout_weight="1"
+                            android:text="Encuadre"
+                            android:textSize="11sp"
+                            app:icon="@drawable/ic_crop"
+                            app:iconGravity="top"
+                            app:iconPadding="2dp"
+                            app:iconSize="22dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/toolAudio"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="0dp"
+                            android:layout_height="64dp"
+                            android:layout_weight="1"
+                            android:text="Audio"
+                            android:textSize="11sp"
+                            app:icon="@drawable/ic_music"
+                            app:iconGravity="top"
+                            app:iconPadding="2dp"
+                            app:iconSize="22dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/toolFormat"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="0dp"
+                            android:layout_height="64dp"
+                            android:layout_weight="1"
+                            android:text="Formato"
+                            android:textSize="11sp"
+                            app:icon="@drawable/ic_tune"
+                            app:iconGravity="top"
+                            app:iconPadding="2dp"
+                            app:iconSize="22dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/toolPack"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="0dp"
+                            android:layout_height="64dp"
+                            android:layout_weight="1"
+                            android:text="Pack"
+                            android:textSize="11sp"
+                            app:icon="@drawable/ic_pack"
+                            app:iconGravity="top"
+                            app:iconPadding="2dp"
+                            app:iconSize="22dp" />
+                    </LinearLayout>
+                </LinearLayout>
 
                 <!-- Resultado -->
                 <com.google.android.material.card.MaterialCardView
@@ -757,11 +799,24 @@
                                 android:textSize="10sp"
                                 android:fontFamily="sans-serif-medium"
                                 android:letterSpacing="0.1" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnEditAgain"
+                                style="@style/Widget.App.Button.Outlined"
+                                android:layout_width="wrap_content"
+                                android:layout_height="38dp"
+                                android:layout_marginStart="8dp"
+                                android:minHeight="38dp"
+                                android:text="Editar"
+                                android:textSize="12sp"
+                                app:icon="@drawable/ic_edit"
+                                app:iconSize="16dp"
+                                app:iconTint="@color/text_muted" />
                         </LinearLayout>
 
                         <FrameLayout
                             android:layout_width="match_parent"
-                            android:layout_height="176dp"
+                            android:layout_height="240dp"
                             android:layout_marginTop="14dp"
                             android:background="@drawable/bg_rounded"
                             android:clipChildren="false"
@@ -802,7 +857,7 @@
                                 android:layout_height="44dp"
                                 android:layout_gravity="bottom|end"
                                 android:layout_margin="10dp"
-                                android:contentDescription="Reproducir animación"
+                                android:contentDescription="Reproducir con sonido"
                                 app:icon="@drawable/ic_play"
                                 app:iconSize="20dp"
                                 app:backgroundTint="@color/green"

@@ -237,7 +237,7 @@ object StickerEngine {
                                     current.recycle()
                                     current = copy
                                 }
-                                val rotated = rotate(current, rotation)
+                                val rotated = orientRetrieverFrame(current, rotation, safeW, safeH)
                                 val squared = square(rotated, side, fit)
                                 frames.add(WebpMuxer.Frame(encodeFrame(squared, quality), frameDuration))
                                 if (squared !== rotated) squared.recycle()
@@ -368,6 +368,19 @@ object StickerEngine {
         val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
         canvas.drawBitmap(source, null, RectF(left, top, left + drawW, top + drawH), paint)
         return output
+    }
+
+    /**
+     * MediaMetadataRetriever ya aplica la rotación de los metadatos en este dispositivo (y en Android
+     * moderno en general); girar otra vez dejaba de lado los vídeos de cámara. Solo se gira si el
+     * fotograma aún no tiene la orientación de pantalla (por si algún dispositivo no la aplica).
+     * Con 180° no se puede saber por la forma: se asume ya aplicada, como con 90/270.
+     */
+    internal fun orientRetrieverFrame(frame: Bitmap, rotation: Int, displayW: Int, displayH: Int): Bitmap {
+        if (rotation % 180 == 0) return frame
+        val frameIsPortrait = frame.height > frame.width
+        val displayIsPortrait = displayH > displayW
+        return if (frameIsPortrait == displayIsPortrait) frame else rotate(frame, rotation)
     }
 
     internal fun rotate(source: Bitmap, degrees: Int): Bitmap {
