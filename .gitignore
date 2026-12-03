@@ -14,5 +14,5 @@ captures/
 *.jks
 keystore.properties
 *.log
-dist/*.zip
+dist/
 debug.log
