@@ -1,9 +1,11 @@
 package com.luigi.wasoundstickers
 
+import android.Manifest
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -12,6 +14,7 @@ import android.webkit.WebView
 import android.widget.TextView
 import androidx.activity.ComponentDialog
 import androidx.activity.OnBackPressedCallback
+import androidx.core.app.ActivityCompat
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import org.json.JSONObject
@@ -40,6 +43,7 @@ class OnboardingController(
         private const val PREFS = "wss"
         private const val KEY_DONE = "onboarded"
         private const val KEY_PHONE = "ob_phone"
+        private const val KEY_NOTIF_ASKED = "ob_notif_asked"
         private const val POLL_MS = 1000L
         private val PHONE_RE = Regex("^\\+\\d{8,15}$")
 
@@ -129,6 +133,7 @@ class OnboardingController(
 
     private fun finish() {
         handler.removeCallbacks(poll)
+        LinkKeepAliveService.stop(activity)
         prefs.edit().putBoolean(KEY_DONE, true).apply()
         if (dialog.isShowing) dialog.dismiss()
     }
@@ -152,7 +157,17 @@ class OnboardingController(
         root.findViewById<View>(R.id.btnObGetCode).isEnabled = false
         root.findViewById<View>(R.id.obCodeBox).visibility = View.GONE
         status("Pidiendo el código a WhatsApp…")
+        askNotificationPermissionOnce()
+        LinkKeepAliveService.start(activity)
         tick()
+    }
+
+    /** Android 13+: sin permiso el servicio funciona igual, solo no se ve la notificación. */
+    private fun askNotificationPermissionOnce() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (prefs.getBoolean(KEY_NOTIF_ASKED, false)) return
+        prefs.edit().putBoolean(KEY_NOTIF_ASKED, true).apply()
+        ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
     }
 
     private fun tick() {
@@ -181,6 +196,7 @@ class OnboardingController(
             "code" -> showCode(json.optString("code"))
             "error" -> {
                 requestInFlight = false
+                LinkKeepAliveService.stop(activity)
                 root.findViewById<View>(R.id.btnObGetCode).isEnabled = true
                 val reason = json.optString("error")
                 DebugLog.d("onboarding error: $reason")
@@ -208,6 +224,7 @@ class OnboardingController(
         linked = true
         requestInFlight = false
         handler.removeCallbacks(poll)
+        LinkKeepAliveService.stop(activity)
         root.findViewById<View>(R.id.obCodeBox).visibility = View.GONE
         root.findViewById<View>(R.id.tilObPhone).visibility = View.GONE
         root.findViewById<View>(R.id.btnObGetCode).visibility = View.GONE
@@ -263,6 +280,14 @@ private const val LINK_JS = """
     try {
       var box = document.querySelector('input[type=checkbox]');
       if (box && !box.checked) box.click();
+      if (findCode()) {
+        // Ya hay un código viejo en pantalla: «(editar)» vuelve al campo del número.
+        var edits = document.querySelectorAll('a,span,div,[role=button],button');
+        for (var e2 = 0; e2 < edits.length; e2++) {
+          if (/^\s*\(?\s*(editar|edit)\s*\)?\s*$/i.test(edits[e2].textContent || '')) { edits[e2].click(); break; }
+        }
+        await sleep(1200);
+      }
       var input = document.querySelector('input[type=text]');
       for (var k = 0; k < 60 && !input; k++) {
         var link = btn(/sesi[oó]n con n[uú]mero|log in with phone/i);
