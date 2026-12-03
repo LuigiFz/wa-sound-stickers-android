@@ -36,10 +36,14 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -767,6 +771,7 @@ class MainActivity : AppCompatActivity() {
         }
         b.btnEditPack.setOnClickListener { showPackSheet() }
         b.btnHelp.setOnClickListener { showHelpSheet() }
+        b.btnRecents.setOnClickListener { showRecentsSheet() }
         b.btnCreate.setOnClickListener { createSticker() }
         b.btnCreateSend.setOnClickListener { createSticker(autoSend = true) }
         b.sliderSync.addOnChangeListener { _, value, _ ->
@@ -896,8 +901,14 @@ class MainActivity : AppCompatActivity() {
         snack(message, true)
     }
 
-    private fun renderResult(created: StickerEngine.Result) {
+    private fun renderResult(created: StickerEngine.Result, persist: Boolean = true) {
         result = created
+        if (persist) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                runCatching { RecentsStore.save(this@MainActivity, created) }
+                    .onFailure { DebugLog.e("guardar reciente falló", it) }
+            }
+        }
         b.cardResult.visibility = View.VISIBLE
         b.cardResult.alpha = 0f
         b.cardResult.translationY = 28f
@@ -1320,6 +1331,50 @@ class MainActivity : AppCompatActivity() {
             sheet.dismiss()
             onboarding().show(startAtLink = true)
         }
+        sheet.show()
+    }
+
+    private fun showRecentsSheet() {
+        val sheet = BottomSheetDialog(this)
+        val view = layoutInflater.inflate(R.layout.sheet_recents, null)
+        sheet.setContentView(view)
+        val container = view.findViewById<LinearLayout>(R.id.recentsContainer)
+        val empty = view.findViewById<TextView>(R.id.tvRecentsEmpty)
+        view.findViewById<View>(R.id.btnCloseRecents).setOnClickListener { sheet.dismiss() }
+
+        fun populate() {
+            container.removeAllViews()
+            val entries = RecentsStore.list(this)
+            empty.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
+            for (entry in entries) {
+                val row = layoutInflater.inflate(R.layout.item_recent, container, false)
+                val thumb = row.findViewById<ImageView>(R.id.ivRecentThumb)
+                try {
+                    val source = ImageDecoder.createSource(ByteBuffer.wrap(entry.webp.readBytes()))
+                    thumb.setImageDrawable(ImageDecoder.decodeDrawable(source))
+                } catch (e: Exception) {
+                    thumb.setImageResource(R.drawable.ic_pack)
+                }
+                row.findViewById<TextView>(R.id.tvRecentMeta).text =
+                    "${entry.side}×${entry.side} · ${formatSeconds(entry.durationMs / 1000f)}" +
+                        if (entry.animated) " · ${entry.frames} cuadros" else " · fijo"
+                row.findViewById<TextView>(R.id.tvRecentSub).text =
+                    "${entry.audioContainer.uppercase()} · ${entry.seconds}s"
+                row.findViewById<MaterialButton>(R.id.btnReenviar).setOnClickListener {
+                    renderResult(RecentsStore.toResult(entry), persist = false)
+                    selectTab(0)
+                    sheet.dismiss()
+                    snack("Sticker listo para reenviar: elige destino", false)
+                }
+                row.findViewById<MaterialButton>(R.id.btnBorrar).setOnClickListener {
+                    RecentsStore.delete(this, entry.id)
+                    populate()
+                }
+                container.addView(row)
+            }
+        }
+
+        populate()
         sheet.show()
     }
 
