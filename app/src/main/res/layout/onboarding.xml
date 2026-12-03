@@ -43,12 +43,47 @@
                 android:text="Convierte un vídeo, GIF o imagen en un sticker de WhatsApp que suena al tocarlo.\n\nTodo se procesa en tu teléfono: nada se sube a ningún servidor. Para enviarlo usamos tu propia sesión de WhatsApp Web dentro de la app."
                 android:textAppearance="@style/TextAppearance.App.Body" />
 
+            <!-- Aviso de riesgo: hay que aceptarlo para continuar -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="22dp"
+                android:background="@drawable/bg_rounded"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="⚠ Antes de empezar"
+                    android:textColor="@color/amber"
+                    android:textSize="15sp"
+                    android:fontFamily="sans-serif-medium" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Esta app no es oficial ni está afiliada a WhatsApp. Para enviar stickers con sonido usa tu sesión de WhatsApp Web con funciones internas que no son públicas.\n\nWhatsApp podría considerarlo contrario a sus condiciones y limitar o suspender tu cuenta. Es una beta: úsala bajo tu responsabilidad y con moderación."
+                    android:textAppearance="@style/TextAppearance.App.Body" />
+
+                <com.google.android.material.checkbox.MaterialCheckBox
+                    android:id="@+id/cbObRisk"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:minHeight="48dp"
+                    android:text="Entiendo el riesgo y quiero continuar"
+                    android:textColor="@color/text" />
+            </LinearLayout>
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnObStart"
                 style="@style/Widget.App.Button"
                 android:layout_width="match_parent"
                 android:layout_height="54dp"
-                android:layout_marginTop="32dp"
+                android:layout_marginTop="20dp"
+                android:enabled="false"
                 android:text="Empezar" />
         </LinearLayout>
 
