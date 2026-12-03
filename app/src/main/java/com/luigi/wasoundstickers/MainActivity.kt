@@ -167,7 +167,7 @@ class MainActivity : AppCompatActivity() {
             .getString("quick_group", "") ?: ""
         updateQuickGroupButton()
         setupScrollAnimations()
-        handleShareIntent(intent)
+        if (savedInstanceState == null) handleShareIntent(intent)
         handleDebugIntent(intent)
         if (OnboardingController.shouldShow(this) && intent?.action != Intent.ACTION_SEND) {
             onboarding().show()
@@ -194,6 +194,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleShareIntent(intent: Intent?) {
         if (intent == null || intent.action != Intent.ACTION_SEND) return
+        // Al reabrir desde Recientes Android repite el último «compartir»: ya se cargó, no repetirlo.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val extra: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
         } else {
@@ -630,6 +632,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         mediaUri = uri
+        // El sticker anterior ya no corresponde a lo que se edita: no debe poder enviarse por error.
+        if (result != null) DebugLog.d("sticker anterior descartado al cargar otro archivo")
+        result = null
+        stopResultAudio()
         mediaKind = kind
         mediaDurationMs = 0L
         mediaWidth = 0
@@ -1164,7 +1170,11 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ send
 
     private fun sendTo(destination: String, groupName: String? = null) {
-        val created = result ?: return snack("Crea un sticker primero", true)
+        DebugLog.d("sendTo destino=$destination hayResultado=${result != null}")
+        val created = result ?: return snack(
+            if (mediaUri != null) "Primero pulsa «Crear sticker» en la pestaña Crear" else "Crea un sticker primero",
+            true
+        )
         val config = JSONObject().apply {
             put("destino", destination)
             put("forward", b.swForward.isChecked)
@@ -1487,7 +1497,14 @@ class MainActivity : AppCompatActivity() {
                     snack("Sticker listo para reenviar: elige destino", false)
                 }
                 row.findViewById<MaterialButton>(R.id.btnBorrar).setOnClickListener {
+                    val isCurrent = runCatching { result?.webp?.contentEquals(entry.webp.readBytes()) == true }
+                        .getOrDefault(false)
                     RecentsStore.delete(this, entry.id)
+                    if (isCurrent) {
+                        result = null
+                        stopResultAudio()
+                        if (inResult) showEditor()
+                    }
                     populate()
                 }
                 container.addView(row)
