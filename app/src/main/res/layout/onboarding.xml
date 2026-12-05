@@ -189,9 +189,18 @@
                 </LinearLayout>
 
                 <TextView
+                    android:id="@+id/tvObCodeTarget"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
+                    android:textColor="@color/amber"
+                    android:textSize="14sp"
+                    android:fontFamily="sans-serif-medium" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
                     android:text="Toca la notificación de WhatsApp si te llega. Si no: Ajustes → Dispositivos vinculados → Vincular un dispositivo → Vincular con el número de teléfono, e introduce el código."
                     android:textAppearance="@style/TextAppearance.App.Subtitle" />
             </LinearLayout>
@@ -202,6 +211,15 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:textAppearance="@style/TextAppearance.App.Body" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnObRestart"
+                style="@style/Widget.App.Button.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                android:text="Empezar de nuevo"
+                android:visibility="gone" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnObLinkNext"

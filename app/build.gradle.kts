@@ -36,6 +36,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Misma firma que la release: la build de depuración se instala encima sin perder sesión ni datos.
+            if (!keystoreProps.isEmpty) signingConfig = signingConfigs.getByName("release")
+        }
         release {
             if (!keystoreProps.isEmpty) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
@@ -67,4 +71,6 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    testImplementation("junit:junit:4.13.2")
 }

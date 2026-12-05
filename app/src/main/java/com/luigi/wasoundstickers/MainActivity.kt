@@ -34,6 +34,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.content.ClipboardManager
@@ -45,6 +46,10 @@ import org.json.JSONTokener
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.children
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -89,6 +94,7 @@ class MainActivity : AppCompatActivity() {
     private var trimDurSec = 0f
     private var trimTotalSec = 0f
     private var inResult = false
+    private var keyboardOpen = false
     private var resultPlayer: MediaPlayer? = null
 
     private var result: StickerEngine.Result? = null
@@ -145,6 +151,19 @@ class MainActivity : AppCompatActivity() {
         }
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
+        // targetSdk 35+: edge-to-edge obligatorio y adjustResize ya no actúa solo.
+        // Barras del sistema + teclado como padding, para que el teclado no tape WhatsApp Web.
+        ViewCompat.setOnApplyWindowInsetsListener(b.contentColumn) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(bars.left, bars.top, bars.right, max(bars.bottom, ime.bottom))
+            val imeOpen = insets.isVisible(WindowInsetsCompat.Type.ime())
+            if (imeOpen != keyboardOpen) {
+                keyboardOpen = imeOpen
+                applyKeyboardLayout()
+            }
+            WindowInsetsCompat.CONSUMED
+        }
 
         tiltController = TiltController(this, b.tiltLayer, b.glare)
         editor = EditorController(
@@ -171,7 +190,68 @@ class MainActivity : AppCompatActivity() {
         handleDebugIntent(intent)
         if (OnboardingController.shouldShow(this) && intent?.action != Intent.ACTION_SEND) {
             onboarding().show()
+        } else {
+            checkForUpdate()
         }
+    }
+
+    private val installedVersion: String by lazy {
+        runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "0"
+    }
+
+    /** Consulta (en segundo plano, máx. 1 vez al día) si hay una Release más nueva y avisa. */
+    private fun checkForUpdate() {
+        lifecycleScope.launch {
+            val update = withContext(Dispatchers.IO) { UpdateChecker.check(this@MainActivity, installedVersion) }
+                ?: return@launch
+            if (isFinishing) return@launch
+            showUpdateSheet(update)
+        }
+    }
+
+    private fun showUpdateSheet(update: UpdateChecker.Update) {
+        val sheet = BottomSheetDialog(this)
+        val view = layoutInflater.inflate(R.layout.sheet_update, null)
+        sheet.setContentView(view)
+        sheet.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+        sheet.behavior.skipCollapsed = true
+
+        view.findViewById<TextView>(R.id.tvUpdateNew).text = "v${update.version}"
+        view.findViewById<TextView>(R.id.tvUpdateCurrent).text = "tienes v$installedVersion"
+
+        val list = view.findViewById<LinearLayout>(R.id.updateHighlights)
+        view.findViewById<View>(R.id.updateHighlightsBox).isVisible = update.highlights.isNotEmpty()
+        val iconSize = (18 * resources.displayMetrics.density).roundToInt()
+        for (item in update.highlights) {
+            val check = getDrawable(R.drawable.ic_check)?.mutate()?.apply {
+                setTint(getColor(R.color.green_bright))
+                setBounds(0, 0, iconSize, iconSize)
+            }
+            list.addView(TextView(this).apply {
+                text = item
+                setTextColor(getColor(R.color.text))
+                textSize = 14f
+                setCompoundDrawables(check, null, null, null)
+                compoundDrawablePadding = iconSize / 2
+                setPadding(0, iconSize / 3, 0, iconSize / 3)
+            })
+        }
+
+        view.findViewById<View>(R.id.btnUpdateDownload).setOnClickListener {
+            sheet.dismiss()
+            openUrl(update.apkUrl)
+        }
+        view.findViewById<View>(R.id.btnUpdateNotes).setOnClickListener { openUrl(update.pageUrl) }
+        view.findViewById<View>(R.id.btnUpdateLater).setOnClickListener {
+            UpdateChecker.dismiss(this, update.version)
+            sheet.dismiss()
+        }
+        sheet.show()
+    }
+
+    private fun openUrl(url: String) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure { snack("No se pudo abrir el navegador", true) }
     }
 
     private fun onboarding() = OnboardingController(
@@ -182,7 +262,8 @@ class MainActivity : AppCompatActivity() {
         showSendTab = { selectTab(1, animate = false) },
         showCreateTab = { selectTab(0, animate = false) },
         openWhatsApp = { openWhatsApp() },
-        pickMedia = { pickMedia.launch(arrayOf("video/*", "image/*")) }
+        pickMedia = { pickMedia.launch(arrayOf("video/*", "image/*")) },
+        resetWhatsApp = { onDone -> clearWhatsAppWeb(onDone) }
     )
 
     override fun onNewIntent(intent: Intent) {
@@ -422,6 +503,8 @@ class MainActivity : AppCompatActivity() {
         if (index == 1) {
             if (::editor.isInitialized) editor.pause()
             stopResultAudio()
+        } else if (inResult) {
+            refreshSendTarget() // al volver de elegir chat en WhatsApp
         }
 
         val previous = tabIndex
@@ -828,6 +911,7 @@ class MainActivity : AppCompatActivity() {
             editor.setSync(value.toLong())
         }
         b.btnSendResult.setOnClickListener { sendTo("abierto") }
+        b.tvSendTarget.setOnClickListener { selectTab(1) }
         b.btnSaveResult.setOnClickListener { saveResult() }
         b.btnPlayResult.setOnClickListener { playResult() }
         b.btnOpenWhatsApp.setOnClickListener { openWhatsApp() }
@@ -870,6 +954,7 @@ class MainActivity : AppCompatActivity() {
             else -> 512
         }
         val fps = when {
+            b.chip60.isChecked -> 60
             b.chip30.isChecked -> 30
             b.chip20.isChecked -> 20
             b.chip8.isChecked -> 8
@@ -975,7 +1060,7 @@ class MainActivity : AppCompatActivity() {
 
         b.tvResultMeta.text =
             "${created.side}×${created.side} px · ${created.fps} fps · ${created.frames} cuadros · " +
-                formatSeconds(created.durationMs / 1000f)
+                formatSeconds(created.durationMs / 1000f) + reductionNote(created)
         b.tvResultSizes.text =
             "WebP ${kb(created.webp.size)} · ${created.audioContainer.uppercase()} ${kb(created.audio.size)} · " +
                 "${created.audioBitrate / 1000} kbps"
@@ -1001,6 +1086,23 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             DebugLog.e("export debug falló", e)
         }
+    }
+
+    /** Explica qué bajó el motor para que el sticker quepa en 1 MB (antes pasaba en silencio). */
+    private fun reductionNote(created: StickerEngine.Result): String {
+        val notes = StringBuilder()
+        val source = created.sourceFps
+        if (source != null && created.requestedFps > source) {
+            notes.append("\nEl vídeo original es de $source fps: más no aporta cuadros nuevos.")
+        }
+        if (created.reduced) {
+            val parts = buildList {
+                if (created.fps < created.reachableFps) add("${created.reachableFps} → ${created.fps} fps")
+                if (created.side < created.requestedSide) add("${created.requestedSide} → ${created.side} px")
+            }
+            notes.append("\nAjustado para no pasar de 1 MB: ${parts.joinToString(" · ")}. Recorta el clip para mantenerlo.")
+        }
+        return notes.toString()
     }
 
     private fun showAnimatedPreview(bytes: ByteArray) {
@@ -1071,6 +1173,34 @@ class MainActivity : AppCompatActivity() {
         b.editorBox.visibility = View.GONE
         b.btnCreate.text = "Volver a editar"
         b.btnCreateSend.visibility = View.GONE
+        refreshSendTarget()
+    }
+
+    /**
+     * Con el teclado abierto en la pestaña WhatsApp, solo queda WhatsApp Web: la cabecera, el aviso y los
+     * botones no caben y dejaban la web sin altura (se escribía en el buscador sin ver nada).
+     */
+    private fun applyKeyboardLayout() {
+        val focus = keyboardOpen && tabIndex == 1
+        b.headerBlock.isVisible = !focus
+        b.segTrack.isVisible = !focus
+        for (child in b.senderPane.children) {
+            if (child.findViewById<View>(R.id.waWebView) == null) child.isVisible = !focus
+        }
+    }
+
+    /** Muestra a qué chat irá el sticker: el abierto en WhatsApp Web (destino «abierto»). */
+    private fun refreshSendTarget() {
+        val label = b.tvSendTarget
+        if (!waReady) {
+            label.text = "Elige el chat en la pestaña WhatsApp →"
+            return
+        }
+        b.waWebView.evaluateJavascript(ACTIVE_CHAT_JS) { raw ->
+            val name = runCatching { JSONObject(JSONTokener(raw).nextValue() as String).optString("chat") }
+                .getOrDefault("")
+            label.text = if (name.isNotBlank()) "Se enviará a: $name" else "Ningún chat abierto: elígelo en la pestaña WhatsApp →"
+        }
     }
 
     private fun setupTools() {
@@ -1379,6 +1509,7 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
+                if (!url.startsWith("https://web.whatsapp.com")) return // p. ej. about:blank al limpiar
                 waReady = true
                 hideSkeleton()
                 setSenderStatus("WhatsApp Web conectado", false)
@@ -1433,6 +1564,65 @@ class MainActivity : AppCompatActivity() {
         b.waWebView.loadUrl("https://web.whatsapp.com/")
     }
 
+    /** Borra cookies y almacenamiento de WhatsApp Web (incluida la sesión) y lo vuelve a cargar limpio. */
+    private fun clearWhatsAppWeb(onDone: () -> Unit) {
+        waReady = false
+        b.waWebView.loadUrl("about:blank")
+        WebStorage.getInstance().deleteAllData()
+        b.waWebView.clearCache(true)
+        CookieManager.getInstance().removeAllCookies {
+            CookieManager.getInstance().flush()
+            waLoaded = false
+            ensureWhatsAppLoaded()
+            DebugLog.d("WhatsApp Web: datos borrados y recargado")
+            onDone()
+        }
+    }
+
+    private fun confirmUnlink() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Desvincular WhatsApp")
+            .setMessage(
+                "Cierra la sesión de WhatsApp en esta app y la quita de tus dispositivos vinculados. " +
+                    "Para volver a enviar stickers tendrás que vincular de nuevo."
+            )
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Desvincular") { _, _ -> unlinkWhatsApp() }
+            .show()
+    }
+
+    /**
+     * Intenta cerrar sesión desde WhatsApp Web (así desaparece de «Dispositivos vinculados» del móvil)
+     * y, lo consiga o no, borra la sesión guardada en la app.
+     */
+    private fun unlinkWhatsApp() {
+        val loggedOutMessage = "WhatsApp desvinculado de esta app."
+        val fallbackMessage =
+            "Sesión borrada de la app. Si aún aparece en Dispositivos vinculados del móvil, quítala desde ahí."
+        if (!waReady) {
+            clearWhatsAppWeb { snack(fallbackMessage, false) }
+            return
+        }
+        snack("Desvinculando…", false)
+        b.waWebView.evaluateJavascript(LOGOUT_JS) { DebugLog.d("desvincular: $it") }
+        var checks = 0
+        val check = object : Runnable {
+            override fun run() {
+                b.waWebView.evaluateJavascript(LOGGED_OUT_JS) { raw ->
+                    checks++
+                    val loggedOut = raw == "true"
+                    if (loggedOut || checks >= UNLINK_CHECKS) {
+                        DebugLog.d("desvincular: sesión cerrada en WhatsApp Web=$loggedOut")
+                        clearWhatsAppWeb { snack(if (loggedOut) loggedOutMessage else fallbackMessage, !loggedOut) }
+                    } else {
+                        b.waWebView.postDelayed(this, 500)
+                    }
+                }
+            }
+        }
+        b.waWebView.postDelayed(check, 800)
+    }
+
     // ------------------------------------------------------------------ sheets
 
     private fun showPackSheet() {
@@ -1461,6 +1651,14 @@ class MainActivity : AppCompatActivity() {
             sheet.dismiss()
             onboarding().show(startAtLink = true)
         }
+        view.findViewById<View>(R.id.btnUnlinkHelp).setOnClickListener {
+            sheet.dismiss()
+            confirmUnlink()
+        }
+        val updates = view.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.swUpdates)
+        updates.isChecked = UpdateChecker.isEnabled(this)
+        updates.setOnCheckedChangeListener { _, on -> UpdateChecker.setEnabled(this, on) }
+        view.findViewById<TextView>(R.id.tvVersion).text = "Versión instalada: $installedVersion"
         sheet.show()
     }
 
@@ -1619,6 +1817,10 @@ class MainActivity : AppCompatActivity() {
 
         view.findViewById<View>(R.id.btnRetryDoctor).setOnClickListener { run() }
         view.findViewById<View>(R.id.btnCloseDoctor).setOnClickListener { sheet.dismiss() }
+        view.findViewById<View>(R.id.btnUnlinkDoctor).setOnClickListener {
+            sheet.dismiss()
+            confirmUnlink()
+        }
         view.findViewById<View>(R.id.btnCopyLog).setOnClickListener {
             try {
                 val dir = getExternalFilesDir(null) ?: filesDir
@@ -1737,5 +1939,61 @@ class MainActivity : AppCompatActivity() {
         private const val DESKTOP_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+        private const val UNLINK_CHECKS = 16 // ~8 s esperando a que WhatsApp Web cierre sesión
+
+        /**
+         * Cierra sesión como lo haría el usuario: «Cerrar sesión» del menú o de Ajustes, y la confirmación.
+         * Por texto/aria-label, igual que la vinculación (los selectores internos cambian a menudo).
+         */
+        private const val LOGOUT_JS = """
+            (function(){
+              var LOGOUT = /^\s*(cerrar sesi[oó]n|log ?out)\s*$/i;
+              function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+              function find(re, root){
+                var n = (root || document).querySelectorAll('[role=button],button,[role=menuitem],li,div[tabindex],span[data-icon]');
+                for (var i = 0; i < n.length; i++) {
+                  var t = (n[i].getAttribute('aria-label') || n[i].textContent || '').trim();
+                  if (re.test(t)) return n[i];
+                }
+                return null;
+              }
+              (async function(){
+                try {
+                  var item = find(LOGOUT);
+                  if (!item) { var menu = find(/^(men[uú]|m[aá]s opciones|more options)$/i); if (menu) { menu.click(); await sleep(700); item = find(LOGOUT); } }
+                  if (!item) { var settings = find(/^(ajustes|configuraci[oó]n|settings)$/i); if (settings) { settings.click(); await sleep(900); item = find(LOGOUT); } }
+                  if (!item) { window.__wssLogout = 'sin-opcion'; return; }
+                  item.click();
+                  await sleep(900);
+                  var dialog = document.querySelector('[role=dialog]') || document;
+                  var confirm = find(LOGOUT, dialog);
+                  if (confirm && confirm !== item) confirm.click();
+                  window.__wssLogout = 'pulsado';
+                } catch (e) { window.__wssLogout = 'error: ' + e.message; }
+              })();
+              return 'iniciado';
+            })()
+        """
+
+        /** true cuando WhatsApp Web vuelve a la pantalla de vincular (sin lista de chats). */
+        private const val LOGGED_OUT_JS = """
+            (function(){
+              if (document.querySelector('#pane-side')) return false;
+              return /n[uú]mero de tel[eé]fono|phone number|c[oó]digo QR|QR code/i.test(document.body.innerText || '');
+            })()
+        """
+
+        /** Nombre del chat abierto en WhatsApp Web (el mismo que usa sender.js con destino «abierto»). */
+        private const val ACTIVE_CHAT_JS = """
+            (function(){
+              try {
+                var c = window.require('WAWebChatCollection').ChatCollection.getActive();
+                if (!c) return JSON.stringify({chat: ''});
+                var name = c.formattedTitle || c.name || (c.contact && (c.contact.name || c.contact.pushname)) || '';
+                return JSON.stringify({chat: String(name)});
+              } catch (e) { return JSON.stringify({chat: ''}); }
+            })()
+        """
     }
 }

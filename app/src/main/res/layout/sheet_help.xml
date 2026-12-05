@@ -67,6 +67,31 @@
             android:text="Vincular WhatsApp / ver introducción" />
 
         <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnUnlinkHelp"
+            style="@style/Widget.App.Button.Outlined"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:text="Desvincular WhatsApp"
+            android:textColor="@color/danger" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swUpdates"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:minHeight="48dp"
+            android:text="Avisarme de versiones nuevas (consulta GitHub una vez al día)"
+            android:textColor="@color/text" />
+
+        <TextView
+            android:id="@+id/tvVersion"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textAppearance="@style/TextAppearance.App.Mono" />
+
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnCloseHelp"
             style="@style/Widget.App.Button"
             android:layout_width="match_parent"

@@ -9,6 +9,8 @@ import android.graphics.Matrix
 import android.graphics.Movie
 import android.graphics.Paint
 import android.graphics.RectF
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -42,13 +44,29 @@ object StickerEngine {
         val seconds: Int,
         val packName: String,
         val publisher: String,
-        val audioBitrate: Int
+        val audioBitrate: Int,
+        /** Lo pedido por el usuario; si difiere de side/fps, el motor lo bajó para no pasar de 1 MB. */
+        val requestedSide: Int = side,
+        val requestedFps: Int = fps,
+        val quality: Int = START_QUALITY,
+        /** fps del vídeo original (si se conocen): pedir más no aporta cuadros nuevos. */
+        val sourceFps: Int? = null
     ) {
         val animated: Boolean get() = frames > 1
+        /** Lo máximo alcanzable: lo pedido, limitado por los fps del original. */
+        val reachableFps: Int get() = sourceFps?.let { minOf(it, requestedFps) } ?: requestedFps
+        val reduced: Boolean get() = side < requestedSide || fps < reachableFps
     }
 
     private const val SAFE_BYTES = 900_000
     private const val MAX_STICKER_BYTES = 1_000_000
+    private const val START_QUALITY = 72
+    private const val MIN_QUALITY = 45
+    private const val QUALITY_STEP = 14
+    private const val MAX_FIT_ATTEMPTS = 10
+    /** Escalones de fps al ajustar a 1 MB: se baja de forma gradual, no a la mitad. */
+    private val FPS_STEPS = intArrayOf(60, 48, 30, 24, 20, 15, 12, 10, 8, 6, 5, 4)
+    private val SIDE_STEPS = intArrayOf(512, 448, 384, 320, 256, 192, 160)
     private const val USE_NATIVE_DECODER = false
     /** Decodificación secuencial por ByteBuffer/Image (sin Surface); cae al retriever si falla. */
     private const val USE_SEQUENTIAL_DECODER = true
@@ -86,9 +104,11 @@ object StickerEngine {
         )
         val exif = buildExif(packName, publisher, soundSha)
 
+        // Pedir más fps que el original solo repite cuadros (y luego se fusionan): se limita al original.
+        val sourceFps = if (kind == Kind.VIDEO) videoFrameRate(context, visualUri) else null
         var workSide = side
-        var workFps = fps
-        var quality = 72
+        var workFps = if (sourceFps != null && sourceFps in 1 until fps) sourceFps else fps
+        var quality = START_QUALITY
         var frames = buildFrames(
             context, visualUri, kind, startMs, durationMs,
             workSide, workFps, quality,
@@ -97,25 +117,33 @@ object StickerEngine {
         var webp = WebpMuxer.build(frames, workSide, exif)
         DebugLog.d("primer mux: frames=${frames.size} side=$workSide fps=$workFps bytes=${webp.size}")
 
+        // Ajuste a 1 MB: primero calidad, luego fps poco a poco, y el tamaño lo último.
         var attempt = 0
-        while (webp.size > SAFE_BYTES && attempt < 7) {
+        while (webp.size > SAFE_BYTES && attempt < MAX_FIT_ATTEMPTS) {
             attempt++
-            DebugLog.d("ajuste #$attempt frames=${frames.size} side=$workSide fps=$workFps bytes=${webp.size}")
-            if (frames.size > 2) {
-                frames = halveFrames(frames, durationMs)
-                workFps = max(1, workFps / 2)
-            } else if (workSide > 160) {
-                workSide = max(160, workSide * 3 / 4)
-                quality = 60
-                onProgress(0.2f, "Reduciendo a ${workSide}px…")
-                frames = buildFrames(
-                    context, visualUri, kind, startMs, durationMs,
-                    workSide, workFps, quality,
-                    visualWidth, visualHeight, visualRotation, fit, onProgress
-                )
-            } else {
-                break
+            val ratio = SAFE_BYTES.toDouble() / webp.size
+            val label = when {
+                quality > MIN_QUALITY -> {
+                    quality = max(MIN_QUALITY, quality - QUALITY_STEP)
+                    "Ajustando calidad…"
+                }
+                kind != Kind.IMAGE && frames.size > 2 && workFps > FPS_STEPS.last() -> {
+                    workFps = nextFps(workFps, ratio)
+                    "Bajando a $workFps fps para no pasar de 1 MB…"
+                }
+                workSide > SIDE_STEPS.last() -> {
+                    workSide = SIDE_STEPS.first { it < workSide }
+                    "Reduciendo a ${workSide}px…"
+                }
+                else -> break
             }
+            DebugLog.d("ajuste #$attempt bytes=${webp.size} → calidad=$quality fps=$workFps side=$workSide")
+            onProgress(0.2f, label)
+            frames = buildFrames(
+                context, visualUri, kind, startMs, durationMs,
+                workSide, workFps, quality,
+                visualWidth, visualHeight, visualRotation, fit, onProgress
+            )
             webp = WebpMuxer.build(frames, workSide, exif)
         }
 
@@ -137,8 +165,41 @@ object StickerEngine {
             seconds = encodedAudio.seconds,
             packName = packName,
             publisher = publisher,
-            audioBitrate = encodedAudio.bitrate
+            audioBitrate = encodedAudio.bitrate,
+            requestedSide = side,
+            requestedFps = fps,
+            quality = quality,
+            sourceFps = sourceFps
         )
+    }
+
+    /** fps declarados por la pista de vídeo, o null si el contenedor no los indica. */
+    private fun videoFrameRate(context: Context, uri: Uri): Int? {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(context, uri, null)
+            (0 until extractor.trackCount).map { extractor.getTrackFormat(it) }
+                .firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }
+                ?.takeIf { it.containsKey(MediaFormat.KEY_FRAME_RATE) }
+                ?.let { runCatching { it.getInteger(MediaFormat.KEY_FRAME_RATE) }
+                    .getOrElse { _ -> it.getFloat(MediaFormat.KEY_FRAME_RATE).roundToInt() } }
+                ?.takeIf { it > 0 }
+        } catch (e: Exception) {
+            null
+        } finally {
+            extractor.release()
+        }
+    }
+
+    /**
+     * Siguiente escalón de fps por debajo de [current]. El tamaño crece casi lineal con el número
+     * de cuadros, así que se apunta a current × ratio (con margen) para no dar pasos de uno en uno.
+     */
+    internal fun nextFps(current: Int, ratio: Double): Int {
+        val target = current * ratio * 0.95
+        val lower = FPS_STEPS.filter { it < current }
+        if (lower.isEmpty()) return current
+        return lower.firstOrNull { it <= target } ?: lower.last()
     }
 
     // ------------------------------------------------------------------ cuadros
@@ -322,17 +383,6 @@ object StickerEngine {
             }
         }
         return out
-    }
-
-    private fun halveFrames(frames: List<WebpMuxer.Frame>, durationMs: Long): List<WebpMuxer.Frame> {
-        val kept = ArrayList<WebpMuxer.Frame>((frames.size + 1) / 2)
-        var i = 0
-        while (i < frames.size) {
-            kept.add(frames[i])
-            i += 2
-        }
-        val per = max(10, (durationMs / kept.size).toInt())
-        return kept.map { WebpMuxer.Frame(it.data, per) }
     }
 
     // ------------------------------------------------------------------ imagen
