@@ -20,8 +20,8 @@ android {
         applicationId = "com.luigi.wasoundstickers"
         minSdk = 29
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.9.0-beta.2"
+        versionCode = 4
+        versionName = "0.9.0-beta.3"
     }
 
     signingConfigs {
@@ -36,6 +36,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Misma firma que la release: la build de depuración se instala encima sin perder sesión ni datos.
+            if (!keystoreProps.isEmpty) signingConfig = signingConfigs.getByName("release")
+        }
         release {
             if (!keystoreProps.isEmpty) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
@@ -67,4 +71,6 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    testImplementation("junit:junit:4.13.2")
 }

@@ -36,7 +36,9 @@ class OnboardingController(
     private val showSendTab: () -> Unit,
     private val showCreateTab: () -> Unit,
     private val openWhatsApp: () -> Unit,
-    private val pickMedia: () -> Unit
+    private val pickMedia: () -> Unit,
+    /** Borra la sesión (a medias) de WhatsApp Web y la recarga; llama a onDone al terminar. */
+    private val resetWhatsApp: (onDone: () -> Unit) -> Unit
 ) {
 
     companion object {
@@ -46,6 +48,9 @@ class OnboardingController(
         private const val KEY_NOTIF_ASKED = "ob_notif_asked"
         private const val KEY_RISK_OK = "risk_ok"
         private const val POLL_MS = 1000L
+        /** Sin código tras pedirlo, o sin vincular tras mostrarlo: se avisa en vez de esperar para siempre. */
+        private const val CODE_TIMEOUT_MS = 60_000L
+        private const val LINK_TIMEOUT_MS = 3 * 60_000L
         private val PHONE_RE = Regex("^\\+\\d{8,15}$")
 
         /** Primera vez, o instalaciones previas que aún no aceptaron el aviso de riesgo. */
@@ -64,6 +69,10 @@ class OnboardingController(
     private var pendingNumber: String? = null
     private var requestInFlight = false
     private var linked = false
+    private var requestedAt = 0L
+    private var codeShownAt = 0L
+    /** Número que escribió el usuario, para avisar a qué WhatsApp va el código. */
+    private var typedNumber = ""
 
     private val poll = object : Runnable {
         override fun run() {
@@ -104,6 +113,7 @@ class OnboardingController(
         root.findViewById<View>(R.id.btnObGetCode).setOnClickListener { requestCode(phone.text?.toString().orEmpty()) }
         root.findViewById<View>(R.id.btnObCopyCode).setOnClickListener { copyCode() }
         root.findViewById<View>(R.id.btnObOpenWa).setOnClickListener { openWhatsApp() }
+        root.findViewById<View>(R.id.btnObRestart).setOnClickListener { restart() }
         root.findViewById<View>(R.id.btnObLinkNext).setOnClickListener { goTo(2) }
         root.findViewById<View>(R.id.btnObLinkSkip).setOnClickListener { goTo(2) }
         root.findViewById<View>(R.id.btnObManual).setOnClickListener {
@@ -166,7 +176,11 @@ class OnboardingController(
         til.error = null
         prefs.edit().putString(KEY_PHONE, raw.trim()).apply()
         pendingNumber = raw.trim()
+        typedNumber = raw.trim()
+        requestedAt = System.currentTimeMillis()
+        codeShownAt = 0L
         root.findViewById<View>(R.id.btnObGetCode).isEnabled = false
+        root.findViewById<View>(R.id.btnObRestart).visibility = View.GONE
         root.findViewById<View>(R.id.obCodeBox).visibility = View.GONE
         status("Pidiendo el código a WhatsApp…")
         askNotificationPermissionOnce()
@@ -204,21 +218,58 @@ class OnboardingController(
             status(if (pendingNumber == null) "WhatsApp Web listo. Escribe tu número." else "Pidiendo el código a WhatsApp…")
             return
         }
+        val now = System.currentTimeMillis()
         when (json.optString("state")) {
-            "code" -> showCode(json.optString("code"))
+            "code" -> {
+                if (codeShownAt == 0L) codeShownAt = now
+                if (now - codeShownAt > LINK_TIMEOUT_MS) {
+                    fail(
+                        "No se completó la vinculación. ¿Pusiste el código en el WhatsApp de $typedNumber? " +
+                            "Si tienes dos WhatsApp, tiene que ser en el de ese número. Pulsa «Empezar de nuevo»."
+                    )
+                } else {
+                    showCode(json.optString("code"))
+                }
+            }
             "error" -> {
-                requestInFlight = false
-                LinkKeepAliveService.stop(activity)
-                root.findViewById<View>(R.id.btnObGetCode).isEnabled = true
                 val reason = json.optString("error")
                 DebugLog.d("onboarding error: $reason")
-                status(
+                fail(
                     if (reason == "invalid") "WhatsApp dice que el número no es válido. Revisa el prefijo."
-                    else "No pude obtener el código automáticamente. Prueba otra vez o «Prefiero hacerlo a mano».",
-                    true
+                    else "WhatsApp Web no respondió como se esperaba ($reason). Pulsa «Empezar de nuevo»."
                 )
             }
-            else -> status("Pidiendo el código a WhatsApp…")
+            else -> if (now - requestedAt > CODE_TIMEOUT_MS) {
+                fail("WhatsApp no envió el código a tiempo. Pulsa «Empezar de nuevo» o «Prefiero hacerlo a mano».")
+            } else {
+                status("Pidiendo el código a WhatsApp…")
+            }
+        }
+    }
+
+    /** Deja de esperar, explica qué pasó y ofrece empezar de nuevo (antes se quedaba esperando sin avisar). */
+    private fun fail(message: String) {
+        requestInFlight = false
+        LinkKeepAliveService.stop(activity)
+        root.findViewById<View>(R.id.btnObGetCode).isEnabled = true
+        root.findViewById<View>(R.id.btnObRestart).visibility = View.VISIBLE
+        status(message, true)
+    }
+
+    /** Limpia la sesión a medias de WhatsApp Web y vuelve al campo del número, sin borrar los datos de la app. */
+    private fun restart() {
+        DebugLog.d("onboarding: empezar de nuevo")
+        requestInFlight = false
+        pendingNumber = null
+        codeShownAt = 0L
+        LinkKeepAliveService.stop(activity)
+        root.findViewById<View>(R.id.obCodeBox).visibility = View.GONE
+        root.findViewById<View>(R.id.btnObRestart).visibility = View.GONE
+        root.findViewById<View>(R.id.btnObGetCode).isEnabled = false
+        status("Reiniciando WhatsApp Web…")
+        resetWhatsApp {
+            root.findViewById<View>(R.id.btnObGetCode).isEnabled = true
+            status("Listo. Pide un código nuevo.")
         }
     }
 
@@ -228,6 +279,9 @@ class OnboardingController(
         val pretty = if (code.length == 8) code.substring(0, 4) + "-" + code.substring(4) else code
         if (tv.text.toString() != pretty) tv.text = pretty
         box.visibility = View.VISIBLE
+        root.findViewById<TextView>(R.id.tvObCodeTarget).text =
+            "Introdúcelo en el WhatsApp del número $typedNumber. Si tienes dos WhatsApp, en ese, no en el otro."
+        root.findViewById<View>(R.id.btnObRestart).visibility = View.VISIBLE
         status("Esperando a que lo introduzcas en WhatsApp…")
     }
 
@@ -242,10 +296,27 @@ class OnboardingController(
         root.findViewById<View>(R.id.btnObGetCode).visibility = View.GONE
         root.findViewById<View>(R.id.btnObManual).visibility = View.GONE
         root.findViewById<View>(R.id.btnObLinkSkip).visibility = View.GONE
+        root.findViewById<View>(R.id.btnObRestart).visibility = View.GONE
         root.findViewById<TextView>(R.id.tvObLinkIntro).text = "Tu WhatsApp está vinculado en esta app. No tendrás que repetirlo."
         status("✓ Vinculado")
         root.findViewById<TextView>(R.id.tvObLinkStatus).setTextColor(activity.getColor(R.color.green_bright))
         root.findViewById<View>(R.id.btnObLinkNext).visibility = View.VISIBLE
+        showLinkedNumber()
+    }
+
+    /** Muestra con qué número quedó vinculada y avisa si no es el que se escribió (caso de tener dos WhatsApp). */
+    private fun showLinkedNumber() {
+        webView.evaluateJavascript(ME_JS) { raw ->
+            val digits = runCatching { JSONTokener(raw).nextValue() as String }.getOrDefault("").filter { it.isDigit() }
+            if (digits.isEmpty()) return@evaluateJavascript
+            val typedDigits = typedNumber.filter { it.isDigit() }
+            if (typedDigits.isNotEmpty() && typedDigits != digits) {
+                status("⚠ Vinculado con +$digits, no con $typedNumber. Si no es el que querías, desvincula desde Ayuda.", true)
+            } else {
+                status("✓ Vinculado con +$digits")
+                root.findViewById<TextView>(R.id.tvObLinkStatus).setTextColor(activity.getColor(R.color.green_bright))
+            }
+        }
     }
 
     private fun copyCode() {
@@ -257,6 +328,26 @@ class OnboardingController(
 
     private fun linkJs(number: String): String = LINK_JS.replace("__NUM__", JSONObject.quote(number))
 }
+
+/**
+ * Número (solo dígitos, como texto) de la cuenta vinculada en WhatsApp Web, o "".
+ * Fuente principal: localStorage «last-wid-md» ("número:dispositivo@c.us"); el módulo interno
+ * WAWebUserPrefsMeUser ya no lo devuelve en la versión actual y queda solo de respaldo.
+ */
+private const val ME_JS = """
+(function(){
+  try {
+    var wid = JSON.parse(localStorage.getItem('last-wid-md') || localStorage.getItem('last-wid') || '""');
+    var digits = String(wid).split(/[:@]/)[0];
+    if (digits) return digits;
+  } catch (e) {}
+  try {
+    var U = window.require('WAWebUserPrefsMeUser');
+    var me = (U.getMaybeMeUser && U.getMaybeMeUser()) || (U.getMe && U.getMe());
+    return me ? String(me.user || '') : '';
+  } catch (e) { return ''; }
+})()
+"""
 
 private const val STATUS_JS = """
 (function(){

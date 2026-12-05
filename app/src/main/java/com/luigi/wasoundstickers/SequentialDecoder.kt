@@ -60,6 +60,9 @@ object SequentialDecoder {
             codec = decoder
             decoder.configure(format, null, null, 0)
             decoder.start()
+            // Para diagnosticar en otros teléfonos: qué códec y qué fps reales trae el vídeo.
+            val sourceFps = runCatching { format.getInteger(MediaFormat.KEY_FRAME_RATE) }.getOrNull()
+            DebugLog.d("decoder ${decoder.name} $mime fps origen=${sourceFps ?: "?"} cuadros pedidos=$count")
             extractor.seekTo(startMs * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
 
             val targetsUs = LongArray(count) { ((startMs + (it + 0.5) * durationMs / count) * 1000).toLong() }

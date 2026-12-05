@@ -70,6 +70,15 @@
         </LinearLayout>
 
         <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnUnlinkDoctor"
+            style="@style/Widget.App.Button.Outlined"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="6dp"
+            android:text="Desvincular WhatsApp"
+            android:textColor="@color/danger" />
+
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnCloseDoctor"
             style="@style/Widget.App.Button.Outlined"
             android:layout_width="match_parent"
