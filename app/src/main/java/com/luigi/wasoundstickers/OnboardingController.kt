@@ -329,13 +329,22 @@ class OnboardingController(
     private fun linkJs(number: String): String = LINK_JS.replace("__NUM__", JSONObject.quote(number))
 }
 
-/** Número (solo dígitos, como texto) de la cuenta vinculada en WhatsApp Web, o "". */
+/**
+ * Número (solo dígitos, como texto) de la cuenta vinculada en WhatsApp Web, o "".
+ * Fuente principal: localStorage «last-wid-md» ("número:dispositivo@c.us"); el módulo interno
+ * WAWebUserPrefsMeUser ya no lo devuelve en la versión actual y queda solo de respaldo.
+ */
 private const val ME_JS = """
 (function(){
   try {
+    var wid = JSON.parse(localStorage.getItem('last-wid-md') || localStorage.getItem('last-wid') || '""');
+    var digits = String(wid).split(/[:@]/)[0];
+    if (digits) return digits;
+  } catch (e) {}
+  try {
     var U = window.require('WAWebUserPrefsMeUser');
     var me = (U.getMaybeMeUser && U.getMaybeMeUser()) || (U.getMe && U.getMe());
-    return me ? String(me.user || me._serialized || '') : '';
+    return me ? String(me.user || '') : '';
   } catch (e) { return ''; }
 })()
 """

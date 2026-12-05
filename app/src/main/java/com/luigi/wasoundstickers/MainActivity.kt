@@ -25,6 +25,8 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Base64
 import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.animation.PathInterpolator
 import android.webkit.CookieManager
@@ -174,6 +176,8 @@ class MainActivity : AppCompatActivity() {
         b.filmstrip.onDragFinished = { editor.play() }
 
         setupWebView()
+        waZoom = getSharedPreferences("wss", MODE_PRIVATE).getFloat("wa_zoom", 1f)
+        setupWaPinchZoom()
         setupTabs()
         setupListeners()
         setupTools()
@@ -1189,6 +1193,58 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ------------------------------------------------------------------ zoom de WhatsApp Web
+
+    /** Factor del usuario sobre el ajuste automático (1 = ~820 px de ancho). Se cambia pellizcando. */
+    private var waZoom = 1f
+    private var waZoomAppliedAt = 0L
+
+    /**
+     * Pellizcar ajusta el zoom y WhatsApp Web se reorganiza al nuevo ancho (CSS zoom), así siempre encaja
+     * sin desplazarse a los lados. Sustituye al zoom nativo del WebView, que agrandaba sin reajustar.
+     */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupWaPinchZoom() {
+        val detector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                // La página ya recibió el primer dedo: se cancela para que no lo tome como toque o arrastre.
+                val cancel = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+                b.waWebView.onTouchEvent(cancel)
+                cancel.recycle()
+                return true
+            }
+
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                waZoom = (waZoom * detector.scaleFactor).coerceIn(WA_ZOOM_MIN, WA_ZOOM_MAX)
+                val now = SystemClock.uptimeMillis()
+                if (now - waZoomAppliedAt > WA_ZOOM_THROTTLE_MS) {
+                    waZoomAppliedAt = now
+                    applyWaZoom()
+                }
+                return true
+            }
+
+            override fun onScaleEnd(detector: ScaleGestureDetector) {
+                applyWaZoom()
+                getSharedPreferences("wss", MODE_PRIVATE).edit().putFloat("wa_zoom", waZoom).apply()
+            }
+        })
+        b.waWebView.setOnTouchListener { _, event ->
+            detector.onTouchEvent(event)
+            detector.isInProgress || event.pointerCount > 1
+        }
+    }
+
+    /** 1 = WhatsApp Web maquetado a ~820 px de ancho (las dos columnas caben y se leen). */
+    private fun applyWaZoom() {
+        if (!waReady) return
+        b.waWebView.evaluateJavascript(
+            "(function(f){var w=window.__wssBaseW||(window.__wssBaseW=window.innerWidth);" +
+                "document.documentElement.style.zoom=String(Math.max(1,w/$WA_TARGET_CSS_WIDTH)*f);})($waZoom)",
+            null
+        )
+    }
+
     /** Muestra a qué chat irá el sticker: el abierto en WhatsApp Web (destino «abierto»). */
     private fun refreshSendTarget() {
         val label = b.tvSendTarget
@@ -1486,8 +1542,9 @@ class MainActivity : AppCompatActivity() {
             userAgentString = DESKTOP_UA
             loadWithOverviewMode = true
             useWideViewPort = false
-            builtInZoomControls = true
+            builtInZoomControls = false // el pellizco lo gestiona setupWaPinchZoom (reajusta en vez de agrandar)
             displayZoomControls = false
+            setSupportZoom(false)
             setSupportMultipleWindows(false)
             allowFileAccess = false
             allowContentAccess = true
@@ -1511,6 +1568,7 @@ class MainActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 if (!url.startsWith("https://web.whatsapp.com")) return // p. ej. about:blank al limpiar
                 waReady = true
+                applyWaZoom()
                 hideSkeleton()
                 setSenderStatus("WhatsApp Web conectado", false)
                 if (pending != null && pendingConfig != null) {
@@ -1941,6 +1999,11 @@ class MainActivity : AppCompatActivity() {
                 "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
         private const val UNLINK_CHECKS = 16 // ~8 s esperando a que WhatsApp Web cierre sesión
+        /** Ancho (px CSS) al que se maqueta WhatsApp Web con zoom 1: medido en el dispositivo. */
+        private const val WA_TARGET_CSS_WIDTH = 820
+        private const val WA_ZOOM_MIN = 0.6f
+        private const val WA_ZOOM_MAX = 1.8f
+        private const val WA_ZOOM_THROTTLE_MS = 80L
 
         /**
          * Cierra sesión como lo haría el usuario: «Cerrar sesión» del menú o de Ajustes, y la confirmación.
