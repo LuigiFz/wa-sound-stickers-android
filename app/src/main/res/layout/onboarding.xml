@@ -64,7 +64,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="Esta app no es oficial ni está afiliada a WhatsApp. Para enviar stickers con sonido usa tu sesión de WhatsApp Web con funciones internas que no son públicas.\n\nWhatsApp podría considerarlo contrario a sus condiciones y limitar o suspender tu cuenta. Es una beta: úsala bajo tu responsabilidad y con moderación."
+                    android:text="Esta app no es oficial ni está afiliada a WhatsApp. Para enviar stickers con sonido usa tu sesión de WhatsApp Web con funciones internas que no son públicas.\n\nWhatsApp podría considerarlo contrario a sus condiciones y limitar o suspender tu cuenta. Úsala bajo tu responsabilidad y con moderación."
                     android:textAppearance="@style/TextAppearance.App.Body" />
 
                 <com.google.android.material.checkbox.MaterialCheckBox

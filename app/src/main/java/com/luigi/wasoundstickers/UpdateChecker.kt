@@ -6,8 +6,9 @@ import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
 /**
- * Aviso de versiones nuevas. Solo LEE la lista pública de Releases del repositorio en GitHub,
- * como mucho una vez al día; no envía ningún dato. Se puede desactivar en Ayuda.
+ * Aviso de versiones nuevas. Solo LEE la lista pública de Releases del repositorio en GitHub
+ * (al abrir la app o al pulsar «Buscar actualizaciones»); no envía ningún dato.
+ * El aviso automático se puede desactivar en Ayuda.
  * Incluye pre-releases (las betas), porque /releases/latest las ignora.
  */
 object UpdateChecker {
@@ -20,7 +21,11 @@ object UpdateChecker {
     private const val KEY_ENABLED = "updates_enabled"
     private const val KEY_LAST_CHECK = "updates_last_check"
     private const val KEY_DISMISSED = "updates_dismissed"
-    private const val INTERVAL_MS = 24 * 60 * 60 * 1000L
+    private const val KEY_DISMISSED_AT = "updates_dismissed_at"
+    /** Margen entre consultas automáticas: evita repetirla si Android recrea la pantalla al momento. */
+    private const val INTERVAL_MS = 10 * 60 * 1000L
+    /** «Más tarde» calla el aviso de esa versión durante un día; luego vuelve a avisar. */
+    private const val SNOOZE_MS = 24 * 60 * 60 * 1000L
     private const val TIMEOUT_MS = 8_000
 
     data class Update(
@@ -37,30 +42,45 @@ object UpdateChecker {
         prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
     }
 
-    /** «Más tarde»: no volver a avisar de esta versión (sí de la siguiente). */
+    /** Resultado de una consulta pedida a mano. */
+    sealed interface CheckResult {
+        data class Available(val update: Update) : CheckResult
+        data class UpToDate(val latest: String) : CheckResult
+        data object Failed : CheckResult
+    }
+
+    /** «Más tarde»: no volver a avisar de esta versión hasta mañana (de la siguiente, sí). */
     fun dismiss(context: Context, version: String) {
-        prefs(context).edit().putString(KEY_DISMISSED, version).apply()
+        prefs(context).edit()
+            .putString(KEY_DISMISSED, version)
+            .putLong(KEY_DISMISSED_AT, System.currentTimeMillis())
+            .apply()
+    }
+
+    /** Consulta a mano (botón): siempre pregunta a GitHub, aunque el aviso automático esté apagado. */
+    fun checkNow(context: Context, currentVersion: String): CheckResult {
+        prefs(context).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
+        val body = runCatching { fetch() }
+            .onFailure { DebugLog.d("actualizaciones: sin respuesta (${it.javaClass.simpleName})") }
+            .getOrNull() ?: return CheckResult.Failed
+        val newest = runCatching { newestRelease(body) }.getOrNull() ?: return CheckResult.Failed
+        DebugLog.d("actualizaciones: instalada=$currentVersion publicada=${newest.version}")
+        return if (compareVersions(newest.version, currentVersion) > 0) CheckResult.Available(newest)
+        else CheckResult.UpToDate(newest.version)
     }
 
     /**
-     * Llamar en un hilo de fondo. Devuelve la versión nueva o null si está desactivado, no toca aún
-     * (menos de 24 h), falla la red o no hay nada más nuevo que [currentVersion].
+     * Consulta automática al abrir la app (en un hilo de fondo). Devuelve la versión nueva o null si
+     * está desactivado, se consultó hace nada, falla la red, se pospuso hoy o no hay nada más nuevo.
      */
     fun check(context: Context, currentVersion: String): Update? {
         val prefs = prefs(context)
         if (!isEnabled(context)) return null
-        val now = System.currentTimeMillis()
-        if (now - prefs.getLong(KEY_LAST_CHECK, 0L) < INTERVAL_MS) return null
-        prefs.edit().putLong(KEY_LAST_CHECK, now).apply()
-
-        val body = runCatching { fetch() }
-            .onFailure { DebugLog.d("actualizaciones: sin respuesta (${it.javaClass.simpleName})") }
-            .getOrNull() ?: return null
-        val newest = runCatching { newestRelease(body) }.getOrNull() ?: return null
-        DebugLog.d("actualizaciones: instalada=$currentVersion publicada=${newest.version}")
-        if (compareVersions(newest.version, currentVersion) <= 0) return null
-        if (prefs.getString(KEY_DISMISSED, null) == newest.version) return null
-        return newest
+        if (System.currentTimeMillis() - prefs.getLong(KEY_LAST_CHECK, 0L) < INTERVAL_MS) return null
+        val update = (checkNow(context, currentVersion) as? CheckResult.Available)?.update ?: return null
+        val snoozed = prefs.getString(KEY_DISMISSED, null) == update.version &&
+            System.currentTimeMillis() - prefs.getLong(KEY_DISMISSED_AT, 0L) < SNOOZE_MS
+        return if (snoozed) null else update
     }
 
     private fun fetch(): String {

@@ -20,8 +20,8 @@ android {
         applicationId = "com.luigi.wasoundstickers"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.9.0-beta.4"
+        versionCode = 6
+        versionName = "1.0.0"
     }
 
     signingConfigs {
