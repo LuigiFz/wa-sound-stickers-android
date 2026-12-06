@@ -5,8 +5,8 @@ teléfono Android. Todo el procesado (WebP animado y audio Ogg/Opus) ocurre en e
 sin servidores, sin cuentas y sin telemetría.
 
 <p align="center">
-  <a href="https://github.com/LuigiFz/wa-sound-stickers-android/releases/download/v0.9.0-beta.3/SoundStickers-0.9.0-beta.3.apk">
-    <img src="https://img.shields.io/badge/Descargar_APK-0.9.0--beta.3-25D366?style=for-the-badge&logo=android&logoColor=white" alt="Descargar APK 0.9.0-beta.3">
+  <a href="https://github.com/LuigiFz/wa-sound-stickers-android/releases/download/v0.9.0-beta.4/SoundStickers-0.9.0-beta.4.apk">
+    <img src="https://img.shields.io/badge/Descargar_APK-0.9.0--beta.4-25D366?style=for-the-badge&logo=android&logoColor=white" alt="Descargar APK 0.9.0-beta.4">
   </a>
   <br>
   <sub>Android 10 o superior · 10 MB · <a href="https://github.com/LuigiFz/wa-sound-stickers-android/releases">todas las versiones</a></sub>
@@ -39,7 +39,7 @@ sin servidores, sin cuentas y sin telemetría.
 
 ## Descargar
 
-1. Descarga **[SoundStickers-0.9.0-beta.3.apk](https://github.com/LuigiFz/wa-sound-stickers-android/releases/download/v0.9.0-beta.3/SoundStickers-0.9.0-beta.3.apk)** desde el móvil.
+1. Descarga **[SoundStickers-0.9.0-beta.4.apk](https://github.com/LuigiFz/wa-sound-stickers-android/releases/download/v0.9.0-beta.4/SoundStickers-0.9.0-beta.4.apk)** desde el móvil.
 2. Ábrelo y, si te lo pide, permite «Instalar apps de origen desconocido» para tu navegador.
 3. Requiere **Android 10 o superior**. Las versiones anteriores están en
    [Releases](https://github.com/LuigiFz/wa-sound-stickers-android/releases).
