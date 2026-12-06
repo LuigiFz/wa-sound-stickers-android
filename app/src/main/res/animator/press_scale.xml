@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Microinteracción: el botón se hunde un poco al pulsarlo y vuelve con suavidad. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true" android:state_enabled="true">
+        <set>
+            <objectAnimator android:duration="90" android:propertyName="scaleX" android:valueTo="0.97" android:interpolator="@android:interpolator/fast_out_slow_in" />
+            <objectAnimator android:duration="90" android:propertyName="scaleY" android:valueTo="0.97" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </set>
+    </item>
+    <item>
+        <set>
+            <objectAnimator android:duration="220" android:propertyName="scaleX" android:valueTo="1" android:interpolator="@android:interpolator/fast_out_slow_in" />
+            <objectAnimator android:duration="220" android:propertyName="scaleY" android:valueTo="1" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </set>
+    </item>
+</selector>

@@ -18,7 +18,13 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
+import android.content.Context
 import android.os.Bundle
+import androidx.core.view.updatePadding
+import android.util.TypedValue
+import android.transition.TransitionManager
+import android.transition.AutoTransition
+import android.provider.DocumentsContract
 import android.os.Environment
 import android.os.SystemClock
 import android.provider.MediaStore
@@ -115,6 +121,21 @@ class MainActivity : AppCompatActivity() {
     private val pickMedia =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) onMediaPicked(uri)
+        }
+
+    /** Selector que abre directamente la carpeta de stickers de WhatsApp (si el sistema lo permite). */
+    private val pickSticker =
+        registerForActivityResult(object : ActivityResultContracts.OpenDocument() {
+            override fun createIntent(context: Context, input: Array<String>): Intent =
+                super.createIntent(context, input).putExtra(
+                    DocumentsContract.EXTRA_INITIAL_URI,
+                    DocumentsContract.buildDocumentUri(
+                        "com.android.externalstorage.documents",
+                        "primary:Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Stickers"
+                    )
+                )
+        }) { uri ->
+            if (uri != null) onMediaPicked(uri, "image/webp")
         }
 
     private val pickAudio =
@@ -315,6 +336,7 @@ class MainActivity : AppCompatActivity() {
                 mime?.contains("webm") == true -> "webm"
                 mime?.contains("quicktime") == true -> "mov"
                 mime == "image/gif" -> "gif"
+                mime == "image/webp" -> "webp"
                 mime?.startsWith("image/") == true -> "img"
                 else -> "bin"
             }
@@ -523,6 +545,8 @@ class MainActivity : AppCompatActivity() {
 
         b.tabCreate.isSelected = index == 0
         b.tabSend.isSelected = index == 1
+        // En WhatsApp manda la web: cabecera compacta. En Crear, compacta solo si ya hay algo cargado.
+        setHeaderCompact(index == 1 || mediaUri != null || inResult)
         if (index == 1) ensureWhatsAppLoaded()
 
         val density = resources.displayMetrics.density
@@ -614,21 +638,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun positionIndicator(animate: Boolean) {
-        val usable = b.segTrack.width - b.segTrack.paddingLeft - b.segTrack.paddingRight
-        if (usable <= 0) return
-        val half = usable / 2
-        b.segIndicator.layoutParams.width = half
-        b.segIndicator.requestLayout()
-        val targetX = (b.segTrack.paddingLeft + if (tabIndex == 0) 0 else half).toFloat()
-        if (animate) {
-            b.segIndicator.animate()
-                .x(targetX)
-                .setDuration(260)
-                .setInterpolator(easing)
-                .start()
-        } else {
-            b.segIndicator.x = targetX
-        }
+        b.segTrack.select(if (tabIndex == 0) b.tabCreate else b.tabSend, animate)
     }
 
     // ------------------------------------------------------------------ tramo (línea de tiempo)
@@ -638,8 +648,7 @@ class MainActivity : AppCompatActivity() {
     /** Aplica el tramo con los mismos límites que tenían los sliders y lo pasa al editor. */
     private fun setTrim(startSec: Float, durSec: Float, scrubToSec: Float? = null) {
         val maxStart =
-            if (mediaKind == StickerEngine.Kind.IMAGE) 0f
-            else (trimTotalSec - minTrimSec).coerceAtLeast(0f)
+(trimTotalSec - minTrimSec).coerceAtLeast(0f)
         val start = startSec.coerceIn(0f, maxStart)
         val dur = durSec.coerceIn(minTrimSec, max(minTrimSec, allowedDurationSec(start)))
         trimStartSec = start
@@ -669,18 +678,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun allowedDurationSec(start: Float): Float {
         val visualRemaining =
-            if (mediaKind == StickerEngine.Kind.IMAGE) 60f
+            if (mediaKind.audioTimeline) 60f
             else (mediaDurationMs / 1000f - start)
+        // Imagen/sticker: el tramo es del audio, así que lo que queda de audio cuenta desde el inicio.
         val audioLimit =
-            if (audioUri != null) audioDurationMs / 1000f
+            if (audioUri != null) audioDurationMs / 1000f - (if (mediaKind.audioTimeline) start else 0f)
             else 60f
         return min(visualRemaining, audioLimit).coerceIn(0.5f, 60f)
     }
 
     /** Largo de la línea de tiempo: el vídeo/GIF, o el audio si es una imagen. Reinicia el tramo a 0–10 s. */
     private fun timelineMs(): Long =
-        if (mediaKind == StickerEngine.Kind.IMAGE) {
-            if (audioUri != null) audioDurationMs.coerceAtMost(60_000L) else 10_000L
+        if (mediaKind.audioTimeline) {
+            if (audioUri != null) audioDurationMs else 10_000L
         } else {
             mediaDurationMs
         }
@@ -694,7 +704,7 @@ class MainActivity : AppCompatActivity() {
     private fun loadEditor() {
         val uri = mediaUri ?: return
         editor.load(uri, mediaKind, mediaWidth, mediaHeight, mediaRotation, timelineMs(), audioUri)
-        editor.fit = b.chipFit.isChecked
+        editor.cropArea = editor.presetCrop(b.chipFit.isChecked)
         resetTrim()
         editor.play()
     }
@@ -711,6 +721,7 @@ class MainActivity : AppCompatActivity() {
         val kind = when {
             mime.startsWith("video/") -> StickerEngine.Kind.VIDEO
             mime == "image/gif" -> StickerEngine.Kind.GIF
+            isAnimatedWebp(uri) -> StickerEngine.Kind.STICKER
             mime.startsWith("image/") -> StickerEngine.Kind.IMAGE
             else -> {
                 snack("Formato no compatible: $mime", true)
@@ -732,7 +743,7 @@ class MainActivity : AppCompatActivity() {
         val preview = when (kind) {
             StickerEngine.Kind.VIDEO -> probeVideo(uri)
             StickerEngine.Kind.GIF -> probeGif(uri)
-            StickerEngine.Kind.IMAGE -> probeImage(uri)
+            StickerEngine.Kind.IMAGE, StickerEngine.Kind.STICKER -> probeImage(uri)
         }
 
         b.ivSource.setImageBitmap(preview)
@@ -751,6 +762,7 @@ class MainActivity : AppCompatActivity() {
                     append(formatSeconds(mediaDurationMs / 1000f))
                     append(" · GIF animado")
                 }
+                StickerEngine.Kind.STICKER -> append("Sticker animado · se le añadirá tu audio")
                 StickerEngine.Kind.IMAGE -> {
                     append("Imagen fija")
                     if (mediaWidth > 0) append(" · ${mediaWidth}×${mediaHeight}")
@@ -759,10 +771,29 @@ class MainActivity : AppCompatActivity() {
         }
 
         b.tvEditorTitle.text = b.tvPickTitle.text
+        // Un sticker importado no se recodifica: tamaño y fps no aplican.
+        val imported = kind == StickerEngine.Kind.STICKER
+        b.toolFormat.visibility = if (imported) View.GONE else View.VISIBLE
+        if (imported) b.toolAudio.performClick()
         updateAudioRow()
         showEditor()
         loadEditor()
     }
+
+    private fun applyCropPreset(full: Boolean) {
+        b.chipGroupFit.check(if (full) R.id.chipFit else R.id.chipFill)
+        editor.cropArea = editor.presetCrop(full)
+    }
+
+    /** WebP animado (los stickers de WhatsApp): se le añade audio sin recodificar sus cuadros. */
+    private fun isAnimatedWebp(uri: Uri): Boolean = runCatching {
+        val head = ByteArray(21)
+        // readFully lanza si el archivo es más corto: runCatching lo trata como «no».
+        contentResolver.openInputStream(uri)?.use { java.io.DataInputStream(it).readFully(head) } ?: return false
+        // RIFF....WEBPVP8X + flags: el bit 0x02 es «animado».
+        String(head, 0, 4) == "RIFF" && String(head, 8, 8) == "WEBPVP8X" &&
+            (head[20].toInt() and 0x02) != 0
+    }.getOrDefault(false)
 
     private fun onAudioPicked(uri: Uri) {
         audioUri = uri
@@ -781,8 +812,10 @@ class MainActivity : AppCompatActivity() {
     /** Con imagen, el audio define la línea de tiempo: se recarga; con vídeo/GIF basta cambiar el audio. */
     private fun onAudioChanged() {
         if (mediaUri == null) return
-        if (mediaKind == StickerEngine.Kind.IMAGE) {
+        if (mediaKind.audioTimeline) {
+            val keptCrop = editor.cropArea
             loadEditor()
+            editor.cropArea = keptCrop
         } else {
             editor.setAudio(audioUri)
             setTrim(trimStartSec, trimDurSec)
@@ -882,11 +915,12 @@ class MainActivity : AppCompatActivity() {
         b.btnPickAudio.text = if (separate) "Cambiar" else "Elegir"
         b.tvAudioInfo.text = when {
             separate -> "Audio aparte · ${formatSeconds(audioDurationMs / 1000f)} · ${displayName(audioUri!!)}"
+            mediaKind == StickerEngine.Kind.STICKER -> "Elige el audio que tendrá el sticker"
             mediaKind == StickerEngine.Kind.IMAGE -> "Una imagen necesita audio aparte"
             else -> "Audio del propio vídeo"
         }
         b.tvAudioInfo.setTextColor(
-            getColor(if (!separate && mediaKind == StickerEngine.Kind.IMAGE) R.color.amber else R.color.text_muted)
+            getColor(if (!separate && mediaKind.audioTimeline) R.color.amber else R.color.text_muted)
         )
     }
 
@@ -901,12 +935,19 @@ class MainActivity : AppCompatActivity() {
             updateAudioRow()
             onAudioChanged()
         }
+        b.btnImportSticker.setOnClickListener {
+            snack("Elige un sticker en WhatsApp Stickers (o compártelo desde WhatsApp a Sound Stickers)", false)
+            pickSticker.launch(arrayOf("image/webp"))
+        }
         b.btnChangeMedia.setOnClickListener { pickMedia.launch(arrayOf("video/*", "image/*")) }
         b.btnEditAgain.setOnClickListener { showEditor() }
         b.btnEditPack.setOnClickListener { showPackSheet() }
         b.btnHelp.setOnClickListener { showHelpSheet() }
         b.btnRecents.setOnClickListener { showRecentsSheet() }
-        b.chipGroupFit.setOnCheckedStateChangeListener { _, _ -> editor.fit = b.chipFit.isChecked }
+        // Cuadrado / Completo son atajos; al tocar el recorte a mano ninguno queda marcado.
+        b.chipFill.setOnClickListener { applyCropPreset(full = false) }
+        b.chipFit.setOnClickListener { applyCropPreset(full = true) }
+        editor.onUserCrop = { b.chipGroupFit.clearCheck() }
         b.btnDoctor.setOnClickListener { showDoctorSheet() }
         b.btnCreate.setOnClickListener { if (inResult) showEditor() else createSticker() }
         b.btnCreateSend.setOnClickListener { createSticker(autoSend = true) }
@@ -931,8 +972,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun createSticker(autoSend: Boolean = false) {
         val uri = mediaUri ?: return snack("Elige un vídeo, GIF o imagen primero", true)
-        if (mediaKind == StickerEngine.Kind.IMAGE && audioUri == null) {
-            return snack("Una imagen necesita un audio aparte", true)
+        if (mediaKind.audioTimeline && audioUri == null) {
+            return snack("Elige un audio en la pestaña Audio", true)
         }
         if (mediaKind == StickerEngine.Kind.VIDEO && mediaDurationMs <= 0) {
             return snack("No se pudo leer la duración del vídeo", true)
@@ -942,7 +983,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         var durationMs = (trimDurSec * 1000).roundToInt().toLong()
-        if (mediaKind != StickerEngine.Kind.IMAGE) {
+        if (!mediaKind.audioTimeline) {
             durationMs = min(durationMs, mediaDurationMs - (trimStartSec * 1000).toLong())
         }
         durationMs = min(durationMs, 60_000L)
@@ -965,7 +1006,7 @@ class MainActivity : AppCompatActivity() {
             else -> 12
         }
         val syncMs = b.sliderSync.value.toLong()
-        val fit = b.chipFit.isChecked
+        val crop = editor.cropArea
 
         setBusy(true, "Procesando…")
         updateProgress(0.01f, "Iniciando…")
@@ -992,7 +1033,7 @@ class MainActivity : AppCompatActivity() {
                         visualHeight = mediaHeight,
                         visualRotation = mediaRotation,
                         syncMs = syncMs,
-                        fit = fit
+                        crop = crop
                     ) { fraction, label ->
                         runOnUiThread { updateProgress(fraction, label) }
                     }
@@ -1011,8 +1052,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var beam: BorderBeamDrawable? = null
+
     private fun setBusy(busy: Boolean, label: String) {
-        b.btnCreate.isEnabled = !busy
+        // Sigue verde (no «deshabilitado» gris): no se puede pulsar y una luz recorre su borde.
+        b.btnCreate.isClickable = !busy
+        if (busy) {
+            val d = resources.displayMetrics.density
+            beam = BorderBeamDrawable(16f * d, 2.5f * d, getColor(R.color.green_bright)).also {
+                b.btnCreate.foreground = it
+                it.start()
+            }
+        } else {
+            beam?.stop()
+            beam = null
+            b.btnCreate.foreground = null
+            if (!inResult) b.btnCreate.text = "Crear sticker"
+        }
         b.tvBusy.text = label
         b.busyOverlay.animate().cancel()
         if (busy) {
@@ -1028,10 +1084,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateProgress(fraction: Float, label: String) {
-        b.progressRow.visibility = View.VISIBLE
+        // Mientras crea, el progreso va en el propio botón (con la luz en el borde): la barra solo para errores.
+        b.progressRow.visibility = if (beam != null) View.GONE else View.VISIBLE
         b.tvStatus.setTextColor(getColor(R.color.text_muted))
         b.progress.setProgressCompat((fraction * 100).roundToInt(), true)
         b.tvStatus.text = label
+        if (beam != null) b.btnCreate.text = "Creando… ${(fraction * 100).roundToInt()} %"
         b.tvBusy.text = label
     }
 
@@ -1157,7 +1215,19 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ modos de la pantalla Crear
 
     /** Sin archivo: tarjeta para elegir. Con archivo: editor. */
+    /** Al editar o ver el resultado la cabecera se encoge: el contenido manda (sticky/minimal header). */
+    private fun setHeaderCompact(compact: Boolean) {
+        if (b.headerSubtitle.isVisible != compact) return
+        TransitionManager.beginDelayedTransition(b.headerBlock, AutoTransition().setDuration(220))
+        b.headerEyebrow.isVisible = !compact
+        b.headerSubtitle.isVisible = !compact
+        b.headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 20f else 28f)
+        val d = resources.displayMetrics.density
+        b.headerBlock.updatePadding(top = ((if (compact) 10 else 18) * d).toInt(), bottom = ((if (compact) 8 else 14) * d).toInt())
+    }
+
     private fun showEditor() {
+        setHeaderCompact(mediaUri != null)
         inResult = false
         stopResultAudio()
         val hasMedia = mediaUri != null
@@ -1171,6 +1241,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showResultMode() {
+        setHeaderCompact(true)
         inResult = true
         editor.pause()
         b.cardSource.visibility = View.GONE
@@ -1189,7 +1260,9 @@ class MainActivity : AppCompatActivity() {
         b.headerBlock.isVisible = !focus
         b.segTrack.isVisible = !focus
         for (child in b.senderPane.children) {
-            if (child.findViewById<View>(R.id.waWebView) == null) child.isVisible = !focus
+            if (child.findViewById<View>(R.id.waWebView) == null) {
+                child.isVisible = !focus && !(child === b.cardSenderHint && waLoggedIn)
+            }
         }
     }
 
@@ -1205,6 +1278,13 @@ class MainActivity : AppCompatActivity() {
      */
     @SuppressLint("ClickableViewAccessibility")
     private fun setupWaPinchZoom() {
+        // Cargada en segundo plano (Doctor, envío) la web se mide con ancho 0: al cambiar el ancho se recalcula.
+        b.waWebView.addOnLayoutChangeListener { v, l, _, r, _, ol, _, or, _ ->
+            if (r - l != or - ol && r - l > 0 && waReady) {
+                (v as WebView).evaluateJavascript("window.__wssBaseW=0", null)
+                applyWaZoom()
+            }
+        }
         val detector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
                 // La página ya recibió el primer dedo: se cancela para que no lo tome como toque o arrastre.
@@ -1229,17 +1309,46 @@ class MainActivity : AppCompatActivity() {
                 getSharedPreferences("wss", MODE_PRIVATE).edit().putFloat("wa_zoom", waZoom).apply()
             }
         })
+        // Todo el gesto de dos dedos es nuestro hasta que se levanta el último: si el último «UP»
+        // llegaba suelto a la página, dos pellizcos seguidos contaban como doble toque y la ampliaban.
+        var multiTouch = false
         b.waWebView.setOnTouchListener { _, event ->
             detector.onTouchEvent(event)
-            detector.isInProgress || event.pointerCount > 1
+            if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) multiTouch = true
+            val consumed = multiTouch || detector.isInProgress
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                multiTouch = false
+            }
+            consumed
         }
     }
 
     /** 1 = WhatsApp Web maquetado a ~820 px de ancho (las dos columnas caben y se leen). */
+    /** Escala nativa con la que WhatsApp Web cabe entero; el tamaño lo controla el zoom CSS. */
+    private var waFitScale = 0f
+
+    /** Si el WebView se amplía solo (doble toque, foco en un campo…), vuelve a encajarlo. */
+    private fun keepWaFitted(view: WebView, newScale: Float) {
+        if (waFitScale <= 0f || newScale < waFitScale) {
+            waFitScale = newScale
+            return
+        }
+        if (newScale <= waFitScale * WA_SCALE_TOLERANCE) return
+        DebugLog.d("WhatsApp Web ampliado solo (${newScale}); se reencaja a $waFitScale")
+        val factor = waFitScale / newScale
+        view.post {
+            // zoomBy no hace nada con el zoom desactivado: se habilita solo para esta corrección.
+            view.settings.setSupportZoom(true)
+            view.zoomBy(factor)
+            view.settings.setSupportZoom(false)
+        }
+    }
+
     private fun applyWaZoom() {
         if (!waReady) return
         b.waWebView.evaluateJavascript(
-            "(function(f){var w=window.__wssBaseW||(window.__wssBaseW=window.innerWidth);" +
+            // Si la pestaña estaba oculta el ancho es 0: no se calcula (se reintenta al cambiar de tamaño).
+            "(function(f){var w=window.__wssBaseW||(window.__wssBaseW=window.innerWidth);if(!w)return;" +
                 "document.documentElement.style.zoom=String(Math.max(1,w/$WA_TARGET_CSS_WIDTH)*f);})($waZoom)",
             null
         )
@@ -1268,12 +1377,15 @@ class MainActivity : AppCompatActivity() {
         )
         val active = getColor(R.color.green_bright)
         val idle = getColor(R.color.text_muted)
-        fun select(index: Int) {
+        fun select(index: Int, animate: Boolean = true) {
+            b.toolBarGlass.select(tools[index].first, animate)
             tools.forEachIndexed { i, (button, panel) ->
                 val on = i == index
                 panel.visibility = if (on) View.VISIBLE else View.GONE
-                button.setTextColor(if (on) active else idle)
-                button.iconTint = android.content.res.ColorStateList.valueOf(if (on) active else idle)
+                // Con la lupa de cristal (Android 13+) es ella la que tiñe la opción elegida.
+                val lit = on && !b.toolBarGlass.tintsSelection
+                button.setTextColor(if (lit) active else idle)
+                button.iconTint = android.content.res.ColorStateList.valueOf(if (lit) active else idle)
             }
         }
         tools.forEachIndexed { i, (button, _) ->
@@ -1282,7 +1394,7 @@ class MainActivity : AppCompatActivity() {
                 select(i)
             }
         }
-        select(0)
+        select(0, animate = false)
     }
 
     // ------------------------------------------------------------------ save
@@ -1487,6 +1599,20 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    /** Con sesión iniciada sobra el aviso de «Usar código de teléfono»: WhatsApp Web gana ese alto. */
+    private var waLoggedIn = false
+
+    private fun watchWaSession(view: WebView, attempt: Int) {
+        view.evaluateJavascript("!!document.querySelector('#pane-side')") { raw ->
+            val loggedIn = raw == "true"
+            if (loggedIn != waLoggedIn) {
+                waLoggedIn = loggedIn
+                b.cardSenderHint.isVisible = !loggedIn && !(keyboardOpen && tabIndex == 1)
+            }
+            if (!loggedIn && attempt < WA_SESSION_CHECKS) view.postDelayed({ watchWaSession(view, attempt + 1) }, 2000)
+        }
+    }
+
     private fun setSenderStatus(text: String, isError: Boolean) {
         b.tvSenderStatus.text = text
         b.tvSenderStatus.setTextColor(getColor(if (isError) R.color.danger else R.color.text_muted))
@@ -1559,6 +1685,10 @@ class MainActivity : AppCompatActivity() {
         web.addJavascriptInterface(WssBridge(), "WssBridge")
 
         web.webViewClient = object : WebViewClient() {
+            override fun onScaleChanged(view: WebView, oldScale: Float, newScale: Float) {
+                keepWaFitted(view, newScale)
+            }
+
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 showSkeleton()
@@ -1567,10 +1697,13 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
                 if (!url.startsWith("https://web.whatsapp.com")) return // p. ej. about:blank al limpiar
+                @Suppress("DEPRECATION")
+                if (waFitScale <= 0f) waFitScale = view.scale
                 waReady = true
                 applyWaZoom()
                 hideSkeleton()
                 setSenderStatus("WhatsApp Web conectado", false)
+                watchWaSession(view, 0)
                 if (pending != null && pendingConfig != null) {
                     view.postDelayed({ injectNow() }, 1800)
                 }
@@ -1625,6 +1758,8 @@ class MainActivity : AppCompatActivity() {
     /** Borra cookies y almacenamiento de WhatsApp Web (incluida la sesión) y lo vuelve a cargar limpio. */
     private fun clearWhatsAppWeb(onDone: () -> Unit) {
         waReady = false
+        waLoggedIn = false
+        b.cardSenderHint.isVisible = true
         b.waWebView.loadUrl("about:blank")
         WebStorage.getInstance().deleteAllData()
         b.waWebView.clearCache(true)
@@ -1948,10 +2083,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun snack(message: String, error: Boolean) {
         val bar = Snackbar.make(b.root, message, Snackbar.LENGTH_LONG)
-        if (error) {
-            bar.setBackgroundTint(getColor(R.color.danger))
-            bar.setTextColor(getColor(R.color.on_green))
+        // Toast en píldora de cristal, flotando sobre la barra inferior.
+        val d = resources.displayMetrics.density
+        bar.view.background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = 22f * d
+            setColor(getColor(if (error) R.color.danger else R.color.surface_3))
+            setStroke((1 * d).toInt(), getColor(R.color.glass_stroke))
         }
+        bar.setTextColor(getColor(if (error) R.color.on_green else R.color.text))
+        bar.setTextMaxLines(3)
+        (bar.view.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let {
+            it.leftMargin = (20 * d).toInt(); it.rightMargin = (20 * d).toInt()
+            bar.view.layoutParams = it
+        }
+        if (tabIndex == 0 && b.bottomBarCreate.isVisible) bar.anchorView = b.bottomBarCreate
         bar.show()
     }
 
@@ -2004,6 +2149,10 @@ class MainActivity : AppCompatActivity() {
         private const val WA_ZOOM_MIN = 0.6f
         private const val WA_ZOOM_MAX = 1.8f
         private const val WA_ZOOM_THROTTLE_MS = 80L
+        /** Margen antes de considerar que el WebView se amplió por su cuenta. */
+        private const val WA_SCALE_TOLERANCE = 1.05f
+        /** Cada 2 s durante ~2 min mientras no haya sesión (p. ej. vinculando). */
+        private const val WA_SESSION_CHECKS = 60
 
         /**
          * Cierra sesión como lo haría el usuario: «Cerrar sesión» del menú o de Ajustes, y la confirmación.
