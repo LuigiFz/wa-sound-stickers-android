@@ -132,9 +132,10 @@ Sound Stickers no recoge ni envía datos a ningún servidor propio. Los vídeos 
 teléfono y los stickers solo salen hacia WhatsApp, desde tu propia sesión. El número de teléfono
 que escribes para vincular se guarda únicamente en el dispositivo.
 
-Para avisarte de versiones nuevas, la app consulta como mucho una vez al día la lista pública de
-Releases de este repositorio en GitHub. Solo lee esa lista y no envía ningún dato; GitHub ve la
-dirección IP como al visitar cualquier web. Se puede desactivar en Ayuda.
+Para avisarte de versiones nuevas, la app consulta al abrirse (o cuando pulsas «Buscar
+actualizaciones» en Ayuda) la lista pública de Releases de este repositorio en GitHub. Solo lee esa
+lista y no envía ningún dato; GitHub ve la dirección IP como al visitar cualquier web. El aviso
+automático se puede desactivar en Ayuda.
 
 ## Reportar un problema
 

@@ -224,7 +224,7 @@ class MainActivity : AppCompatActivity() {
         runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "0"
     }
 
-    /** Consulta (en segundo plano, máx. 1 vez al día) si hay una Release más nueva y avisa. */
+    /** Al abrir la app consulta (en segundo plano) si hay una Release más nueva y avisa. */
     private fun checkForUpdate() {
         lifecycleScope.launch {
             val update = withContext(Dispatchers.IO) { UpdateChecker.check(this@MainActivity, installedVersion) }
@@ -1851,7 +1851,33 @@ class MainActivity : AppCompatActivity() {
         val updates = view.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.swUpdates)
         updates.isChecked = UpdateChecker.isEnabled(this)
         updates.setOnCheckedChangeListener { _, on -> UpdateChecker.setEnabled(this, on) }
-        view.findViewById<TextView>(R.id.tvVersion).text = "Versión instalada: $installedVersion"
+        val versionLabel = view.findViewById<TextView>(R.id.tvVersion)
+        versionLabel.text = "Versión instalada: $installedVersion"
+        val checkButton = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnCheckUpdates)
+        checkButton.setOnClickListener {
+            checkButton.isEnabled = false
+            checkButton.text = "Buscando…"
+            lifecycleScope.launch {
+                val result = withContext(Dispatchers.IO) { UpdateChecker.checkNow(this@MainActivity, installedVersion) }
+                checkButton.isEnabled = true
+                checkButton.text = "Buscar actualizaciones"
+                when (result) {
+                    is UpdateChecker.CheckResult.Available -> {
+                        sheet.dismiss()
+                        showUpdateSheet(result.update)
+                    }
+                    // La respuesta va en la propia hoja: un snackbar quedaría detrás de ella.
+                    is UpdateChecker.CheckResult.UpToDate -> versionLabel.apply {
+                        text = "✓ Tienes la última versión ($installedVersion)"
+                        setTextColor(getColor(R.color.green_bright))
+                    }
+                    UpdateChecker.CheckResult.Failed -> versionLabel.apply {
+                        text = "No se pudo consultar GitHub. Revisa tu conexión."
+                        setTextColor(getColor(R.color.danger))
+                    }
+                }
+            }
+        }
         sheet.show()
     }
 
