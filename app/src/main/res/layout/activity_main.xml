@@ -107,7 +107,7 @@
     </LinearLayout>
 
     <!-- Segmented control -->
-    <FrameLayout
+    <com.luigi.wasoundstickers.LiquidGlassBar
         android:id="@+id/segTrack"
         android:layout_width="match_parent"
         android:layout_height="48dp"
@@ -115,12 +115,6 @@
         android:layout_marginEnd="20dp"
         android:background="@drawable/bg_segment_track"
         android:padding="4dp">
-
-        <View
-            android:id="@+id/segIndicator"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:background="@drawable/bg_segment_indicator" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -155,7 +149,7 @@
                 android:clickable="true"
                 android:focusable="true" />
         </LinearLayout>
-    </FrameLayout>
+    </com.luigi.wasoundstickers.LiquidGlassBar>
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -402,11 +396,16 @@
 
 
                     <!-- Barra de herramientas: justo bajo la línea de tiempo, a la vista sin bajar -->
+                    <com.luigi.wasoundstickers.LiquidGlassBar
+                        android:id="@+id/toolBarGlass"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp">
+
                     <LinearLayout
                         android:id="@+id/toolBar"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
                         android:orientation="horizontal">
 
                         <com.google.android.material.button.MaterialButton
@@ -461,6 +460,7 @@
                             app:iconPadding="2dp"
                             app:iconSize="22dp" />
                     </LinearLayout>
+                    </com.luigi.wasoundstickers.LiquidGlassBar>
 
                     <!-- Paneles de herramientas (uno visible) -->
                     <com.google.android.material.card.MaterialCardView
@@ -1021,6 +1021,7 @@
             android:paddingBottom="14dp">
 
             <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardSenderHint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 app:cardCornerRadius="28dp">

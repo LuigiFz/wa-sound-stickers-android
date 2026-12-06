@@ -15,7 +15,8 @@
 
     <color name="text">#F5F8FA</color>
     <color name="text_muted">#9AAAB8</color>
-    <color name="text_faint">#5F7280</color>
+    <!-- ≥ 4.5:1 sobre el fondo -->
+    <color name="text_faint">#74879A</color>
 
     <color name="green">#30D158</color>
     <color name="green_bright">#4AE07A</color>
