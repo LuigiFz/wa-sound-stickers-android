@@ -49,6 +49,72 @@ object WebpMuxer {
         return chunks
     }
 
+    /** Lo que importa de un sticker ya hecho: lienzo, cuadros y duración de una vuelta. */
+    data class Info(val width: Int, val height: Int, val frames: Int, val loopMs: Int)
+
+    private fun u24At(data: ByteArray, offset: Int): Int =
+        (data[offset].toInt() and 0xFF) or
+            ((data[offset + 1].toInt() and 0xFF) shl 8) or
+            ((data[offset + 2].toInt() and 0xFF) shl 16)
+
+    /** Chunks de primer nivel de un RIFF/WEBP, o null si no es un WebP válido. */
+    private fun topChunks(webp: ByteArray): List<Pair<String, ByteArray>>? {
+        if (webp.size < 12) return null
+        if (String(webp, 0, 4, Charsets.US_ASCII) != "RIFF" || String(webp, 8, 4, Charsets.US_ASCII) != "WEBP") return null
+        val chunks = ArrayList<Pair<String, ByteArray>>()
+        var offset = 12
+        while (offset + 8 <= webp.size) {
+            val fourcc = String(webp, offset, 4, Charsets.US_ASCII)
+            val size = ByteBuffer.wrap(webp, offset + 4, 4).order(ByteOrder.LITTLE_ENDIAN).int
+            if (size < 0 || offset + 8 + size > webp.size) return null
+            chunks.add(fourcc to webp.copyOfRange(offset + 8, offset + 8 + size))
+            offset += 8 + size + (size and 1)
+        }
+        return chunks
+    }
+
+    /** Info de un WebP animado (sticker de WhatsApp); null si es estático o no es WebP. */
+    fun animationInfo(webp: ByteArray): Info? {
+        val chunks = topChunks(webp) ?: return null
+        val vp8x = chunks.firstOrNull { it.first == "VP8X" }?.second?.takeIf { it.size >= 10 } ?: return null
+        val frames = chunks.filter { it.first == "ANMF" && it.second.size >= 16 }
+        if (frames.isEmpty()) return null
+        return Info(
+            width = u24At(vp8x, 4) + 1,
+            height = u24At(vp8x, 7) + 1,
+            frames = frames.size,
+            loopMs = frames.sumOf { u24At(it.second, 12) }
+        )
+    }
+
+    /**
+     * Mismo WebP con otro EXIF: los cuadros se copian tal cual (sin recodificar ni perder calidad,
+     * con sus posiciones y mezclas). Solo cambia el flag EXIF del VP8X y el chunk EXIF.
+     */
+    fun replaceExif(webp: ByteArray, exif: ByteArray): ByteArray {
+        val chunks = requireNotNull(topChunks(webp)) { "No es un WebP válido" }
+        require(chunks.firstOrNull()?.first == "VP8X") { "WebP sin cabecera extendida" }
+        val body = ByteArrayOutputStream()
+        body.write("WEBP".toByteArray(Charsets.US_ASCII))
+        val xmp = chunks.filter { it.first == "XMP " }
+        for ((fourcc, data) in chunks) {
+            when (fourcc) {
+                "VP8X" -> body.write(chunk(fourcc, data.copyOf().also { it[0] = (it[0].toInt() or 0x08).toByte() }))
+                "EXIF", "XMP " -> Unit
+                else -> body.write(chunk(fourcc, data))
+            }
+        }
+        // Orden del formato: EXIF y XMP al final.
+        body.write(chunk("EXIF", exif))
+        for ((fourcc, data) in xmp) body.write(chunk(fourcc, data))
+        val bodyBytes = body.toByteArray()
+        val out = ByteArrayOutputStream(8 + bodyBytes.size)
+        out.write("RIFF".toByteArray(Charsets.US_ASCII))
+        out.write(le32(bodyBytes.size))
+        out.write(bodyBytes)
+        return out.toByteArray()
+    }
+
     fun build(frames: List<Frame>, side: Int, exif: ByteArray): ByteArray {
         require(frames.isNotEmpty()) { "No hay cuadros para el sticker" }
 

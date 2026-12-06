@@ -18,7 +18,9 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
+import android.content.Context
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.os.Environment
 import android.os.SystemClock
 import android.provider.MediaStore
@@ -115,6 +117,21 @@ class MainActivity : AppCompatActivity() {
     private val pickMedia =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) onMediaPicked(uri)
+        }
+
+    /** Selector que abre directamente la carpeta de stickers de WhatsApp (si el sistema lo permite). */
+    private val pickSticker =
+        registerForActivityResult(object : ActivityResultContracts.OpenDocument() {
+            override fun createIntent(context: Context, input: Array<String>): Intent =
+                super.createIntent(context, input).putExtra(
+                    DocumentsContract.EXTRA_INITIAL_URI,
+                    DocumentsContract.buildDocumentUri(
+                        "com.android.externalstorage.documents",
+                        "primary:Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Stickers"
+                    )
+                )
+        }) { uri ->
+            if (uri != null) onMediaPicked(uri, "image/webp")
         }
 
     private val pickAudio =
@@ -315,6 +332,7 @@ class MainActivity : AppCompatActivity() {
                 mime?.contains("webm") == true -> "webm"
                 mime?.contains("quicktime") == true -> "mov"
                 mime == "image/gif" -> "gif"
+                mime == "image/webp" -> "webp"
                 mime?.startsWith("image/") == true -> "img"
                 else -> "bin"
             }
@@ -638,8 +656,7 @@ class MainActivity : AppCompatActivity() {
     /** Aplica el tramo con los mismos límites que tenían los sliders y lo pasa al editor. */
     private fun setTrim(startSec: Float, durSec: Float, scrubToSec: Float? = null) {
         val maxStart =
-            if (mediaKind == StickerEngine.Kind.IMAGE) 0f
-            else (trimTotalSec - minTrimSec).coerceAtLeast(0f)
+(trimTotalSec - minTrimSec).coerceAtLeast(0f)
         val start = startSec.coerceIn(0f, maxStart)
         val dur = durSec.coerceIn(minTrimSec, max(minTrimSec, allowedDurationSec(start)))
         trimStartSec = start
@@ -669,18 +686,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun allowedDurationSec(start: Float): Float {
         val visualRemaining =
-            if (mediaKind == StickerEngine.Kind.IMAGE) 60f
+            if (mediaKind.audioTimeline) 60f
             else (mediaDurationMs / 1000f - start)
+        // Imagen/sticker: el tramo es del audio, así que lo que queda de audio cuenta desde el inicio.
         val audioLimit =
-            if (audioUri != null) audioDurationMs / 1000f
+            if (audioUri != null) audioDurationMs / 1000f - (if (mediaKind.audioTimeline) start else 0f)
             else 60f
         return min(visualRemaining, audioLimit).coerceIn(0.5f, 60f)
     }
 
     /** Largo de la línea de tiempo: el vídeo/GIF, o el audio si es una imagen. Reinicia el tramo a 0–10 s. */
     private fun timelineMs(): Long =
-        if (mediaKind == StickerEngine.Kind.IMAGE) {
-            if (audioUri != null) audioDurationMs.coerceAtMost(60_000L) else 10_000L
+        if (mediaKind.audioTimeline) {
+            if (audioUri != null) audioDurationMs else 10_000L
         } else {
             mediaDurationMs
         }
@@ -694,7 +712,7 @@ class MainActivity : AppCompatActivity() {
     private fun loadEditor() {
         val uri = mediaUri ?: return
         editor.load(uri, mediaKind, mediaWidth, mediaHeight, mediaRotation, timelineMs(), audioUri)
-        editor.fit = b.chipFit.isChecked
+        editor.cropArea = editor.presetCrop(b.chipFit.isChecked)
         resetTrim()
         editor.play()
     }
@@ -711,6 +729,7 @@ class MainActivity : AppCompatActivity() {
         val kind = when {
             mime.startsWith("video/") -> StickerEngine.Kind.VIDEO
             mime == "image/gif" -> StickerEngine.Kind.GIF
+            isAnimatedWebp(uri) -> StickerEngine.Kind.STICKER
             mime.startsWith("image/") -> StickerEngine.Kind.IMAGE
             else -> {
                 snack("Formato no compatible: $mime", true)
@@ -732,7 +751,7 @@ class MainActivity : AppCompatActivity() {
         val preview = when (kind) {
             StickerEngine.Kind.VIDEO -> probeVideo(uri)
             StickerEngine.Kind.GIF -> probeGif(uri)
-            StickerEngine.Kind.IMAGE -> probeImage(uri)
+            StickerEngine.Kind.IMAGE, StickerEngine.Kind.STICKER -> probeImage(uri)
         }
 
         b.ivSource.setImageBitmap(preview)
@@ -751,6 +770,7 @@ class MainActivity : AppCompatActivity() {
                     append(formatSeconds(mediaDurationMs / 1000f))
                     append(" · GIF animado")
                 }
+                StickerEngine.Kind.STICKER -> append("Sticker animado · se le añadirá tu audio")
                 StickerEngine.Kind.IMAGE -> {
                     append("Imagen fija")
                     if (mediaWidth > 0) append(" · ${mediaWidth}×${mediaHeight}")
@@ -759,10 +779,29 @@ class MainActivity : AppCompatActivity() {
         }
 
         b.tvEditorTitle.text = b.tvPickTitle.text
+        // Un sticker importado no se recodifica: tamaño y fps no aplican.
+        val imported = kind == StickerEngine.Kind.STICKER
+        b.toolFormat.visibility = if (imported) View.GONE else View.VISIBLE
+        if (imported) b.toolAudio.performClick()
         updateAudioRow()
         showEditor()
         loadEditor()
     }
+
+    private fun applyCropPreset(full: Boolean) {
+        b.chipGroupFit.check(if (full) R.id.chipFit else R.id.chipFill)
+        editor.cropArea = editor.presetCrop(full)
+    }
+
+    /** WebP animado (los stickers de WhatsApp): se le añade audio sin recodificar sus cuadros. */
+    private fun isAnimatedWebp(uri: Uri): Boolean = runCatching {
+        val head = ByteArray(21)
+        // readFully lanza si el archivo es más corto: runCatching lo trata como «no».
+        contentResolver.openInputStream(uri)?.use { java.io.DataInputStream(it).readFully(head) } ?: return false
+        // RIFF....WEBPVP8X + flags: el bit 0x02 es «animado».
+        String(head, 0, 4) == "RIFF" && String(head, 8, 8) == "WEBPVP8X" &&
+            (head[20].toInt() and 0x02) != 0
+    }.getOrDefault(false)
 
     private fun onAudioPicked(uri: Uri) {
         audioUri = uri
@@ -781,8 +820,10 @@ class MainActivity : AppCompatActivity() {
     /** Con imagen, el audio define la línea de tiempo: se recarga; con vídeo/GIF basta cambiar el audio. */
     private fun onAudioChanged() {
         if (mediaUri == null) return
-        if (mediaKind == StickerEngine.Kind.IMAGE) {
+        if (mediaKind.audioTimeline) {
+            val keptCrop = editor.cropArea
             loadEditor()
+            editor.cropArea = keptCrop
         } else {
             editor.setAudio(audioUri)
             setTrim(trimStartSec, trimDurSec)
@@ -882,11 +923,12 @@ class MainActivity : AppCompatActivity() {
         b.btnPickAudio.text = if (separate) "Cambiar" else "Elegir"
         b.tvAudioInfo.text = when {
             separate -> "Audio aparte · ${formatSeconds(audioDurationMs / 1000f)} · ${displayName(audioUri!!)}"
+            mediaKind == StickerEngine.Kind.STICKER -> "Elige el audio que tendrá el sticker"
             mediaKind == StickerEngine.Kind.IMAGE -> "Una imagen necesita audio aparte"
             else -> "Audio del propio vídeo"
         }
         b.tvAudioInfo.setTextColor(
-            getColor(if (!separate && mediaKind == StickerEngine.Kind.IMAGE) R.color.amber else R.color.text_muted)
+            getColor(if (!separate && mediaKind.audioTimeline) R.color.amber else R.color.text_muted)
         )
     }
 
@@ -901,12 +943,19 @@ class MainActivity : AppCompatActivity() {
             updateAudioRow()
             onAudioChanged()
         }
+        b.btnImportSticker.setOnClickListener {
+            snack("Elige un sticker en WhatsApp Stickers (o compártelo desde WhatsApp a Sound Stickers)", false)
+            pickSticker.launch(arrayOf("image/webp"))
+        }
         b.btnChangeMedia.setOnClickListener { pickMedia.launch(arrayOf("video/*", "image/*")) }
         b.btnEditAgain.setOnClickListener { showEditor() }
         b.btnEditPack.setOnClickListener { showPackSheet() }
         b.btnHelp.setOnClickListener { showHelpSheet() }
         b.btnRecents.setOnClickListener { showRecentsSheet() }
-        b.chipGroupFit.setOnCheckedStateChangeListener { _, _ -> editor.fit = b.chipFit.isChecked }
+        // Cuadrado / Completo son atajos; al tocar el recorte a mano ninguno queda marcado.
+        b.chipFill.setOnClickListener { applyCropPreset(full = false) }
+        b.chipFit.setOnClickListener { applyCropPreset(full = true) }
+        editor.onUserCrop = { b.chipGroupFit.clearCheck() }
         b.btnDoctor.setOnClickListener { showDoctorSheet() }
         b.btnCreate.setOnClickListener { if (inResult) showEditor() else createSticker() }
         b.btnCreateSend.setOnClickListener { createSticker(autoSend = true) }
@@ -931,8 +980,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun createSticker(autoSend: Boolean = false) {
         val uri = mediaUri ?: return snack("Elige un vídeo, GIF o imagen primero", true)
-        if (mediaKind == StickerEngine.Kind.IMAGE && audioUri == null) {
-            return snack("Una imagen necesita un audio aparte", true)
+        if (mediaKind.audioTimeline && audioUri == null) {
+            return snack("Elige un audio en la pestaña Audio", true)
         }
         if (mediaKind == StickerEngine.Kind.VIDEO && mediaDurationMs <= 0) {
             return snack("No se pudo leer la duración del vídeo", true)
@@ -942,7 +991,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         var durationMs = (trimDurSec * 1000).roundToInt().toLong()
-        if (mediaKind != StickerEngine.Kind.IMAGE) {
+        if (!mediaKind.audioTimeline) {
             durationMs = min(durationMs, mediaDurationMs - (trimStartSec * 1000).toLong())
         }
         durationMs = min(durationMs, 60_000L)
@@ -965,7 +1014,7 @@ class MainActivity : AppCompatActivity() {
             else -> 12
         }
         val syncMs = b.sliderSync.value.toLong()
-        val fit = b.chipFit.isChecked
+        val crop = editor.cropArea
 
         setBusy(true, "Procesando…")
         updateProgress(0.01f, "Iniciando…")
@@ -992,7 +1041,7 @@ class MainActivity : AppCompatActivity() {
                         visualHeight = mediaHeight,
                         visualRotation = mediaRotation,
                         syncMs = syncMs,
-                        fit = fit
+                        crop = crop
                     ) { fraction, label ->
                         runOnUiThread { updateProgress(fraction, label) }
                     }

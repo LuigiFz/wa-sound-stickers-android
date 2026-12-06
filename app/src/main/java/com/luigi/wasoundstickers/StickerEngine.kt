@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Movie
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -30,7 +31,14 @@ import kotlin.math.roundToInt
  */
 object StickerEngine {
 
-    enum class Kind { VIDEO, GIF, IMAGE }
+    enum class Kind {
+        VIDEO, GIF, IMAGE,
+        /** Sticker WebP animado ya hecho (p. ej. de WhatsApp): se le añade audio sin tocar sus cuadros. */
+        STICKER;
+
+        /** Sin audio propio: la línea de tiempo es la del audio aparte. */
+        val audioTimeline: Boolean get() = this == IMAGE || this == STICKER
+    }
 
     data class Result(
         val webp: ByteArray,
@@ -67,6 +75,7 @@ object StickerEngine {
     /** Escalones de fps al ajustar a 1 MB: se baja de forma gradual, no a la mitad. */
     private val FPS_STEPS = intArrayOf(60, 48, 30, 24, 20, 15, 12, 10, 8, 6, 5, 4)
     private val SIDE_STEPS = intArrayOf(512, 448, 384, 320, 256, 192, 160)
+    private const val MAX_IMAGE_TARGET = 4096
     private const val USE_NATIVE_DECODER = false
     /** Decodificación secuencial por ByteBuffer/Image (sin Surface); cae al retriever si falla. */
     private const val USE_SEQUENTIAL_DECODER = true
@@ -86,14 +95,14 @@ object StickerEngine {
         visualHeight: Int,
         visualRotation: Int,
         syncMs: Long = 0,
-        fit: Boolean = false,
+        crop: Crop = Crop.FULL,
         onProgress: (Float, String) -> Unit
     ): Result {
         require(durationMs >= 200) { "El clip es demasiado corto" }
-        DebugLog.d("create kind=$kind start=${startMs}ms dur=${durationMs}ms audioAparte=${audioUri != null} side=$side fps=$fps sync=$syncMs fit=$fit")
+        DebugLog.d("create kind=$kind start=${startMs}ms dur=${durationMs}ms audioAparte=${audioUri != null} side=$side fps=$fps sync=$syncMs crop=$crop")
 
         onProgress(0.02f, "Preparando audio…")
-        val audioStart = ((if (audioUri == null) startMs else 0L) + syncMs).coerceAtLeast(0L)
+        val audioStart = ((if (audioUri == null || kind.audioTimeline) startMs else 0L) + syncMs).coerceAtLeast(0L)
         val encodedAudio = AudioPipeline.encode(context, audioUri ?: visualUri, audioStart, durationMs)
         DebugLog.d("audio listo: ${encodedAudio.container} ${encodedAudio.bytes.size}B ${encodedAudio.mimeType}")
         onProgress(0.16f, "Audio ${encodedAudio.container.uppercase()} listo")
@@ -104,6 +113,25 @@ object StickerEngine {
         )
         val exif = buildExif(packName, publisher, soundSha)
 
+        if (kind == Kind.STICKER) {
+            onProgress(0.6f, "Añadiendo el audio al sticker…")
+            val original = context.contentResolver.openInputStream(visualUri)?.use { it.readBytes() }
+                ?: throw IllegalStateException("No se pudo leer el sticker")
+            val info = WebpMuxer.animationInfo(original)
+                ?: throw IllegalStateException("Ese archivo no es un sticker animado")
+            val webp = WebpMuxer.replaceExif(original, exif)
+            if (webp.size > MAX_STICKER_BYTES) throw IllegalStateException("El sticker pasa de 1 MB")
+            val loopFps = (info.frames * 1000.0 / info.loopMs.coerceAtLeast(1)).roundToInt().coerceAtLeast(1)
+            DebugLog.d("sticker importado: ${info.width}x${info.height} cuadros=${info.frames} vuelta=${info.loopMs}ms bytes=${webp.size}")
+            onProgress(1f, "Sticker listo")
+            return Result(
+                webp = webp, audio = encodedAudio.bytes, audioMime = encodedAudio.mimeType,
+                audioContainer = encodedAudio.container, side = info.width, fps = loopFps,
+                frames = info.frames, durationMs = durationMs, seconds = encodedAudio.seconds,
+                packName = packName, publisher = publisher, audioBitrate = encodedAudio.bitrate
+            )
+        }
+
         // Pedir más fps que el original solo repite cuadros (y luego se fusionan): se limita al original.
         val sourceFps = if (kind == Kind.VIDEO) videoFrameRate(context, visualUri) else null
         var workSide = side
@@ -112,7 +140,7 @@ object StickerEngine {
         var frames = buildFrames(
             context, visualUri, kind, startMs, durationMs,
             workSide, workFps, quality,
-            visualWidth, visualHeight, visualRotation, fit, onProgress
+            visualWidth, visualHeight, visualRotation, crop, onProgress
         )
         var webp = WebpMuxer.build(frames, workSide, exif)
         DebugLog.d("primer mux: frames=${frames.size} side=$workSide fps=$workFps bytes=${webp.size}")
@@ -142,7 +170,7 @@ object StickerEngine {
             frames = buildFrames(
                 context, visualUri, kind, startMs, durationMs,
                 workSide, workFps, quality,
-                visualWidth, visualHeight, visualRotation, fit, onProgress
+                visualWidth, visualHeight, visualRotation, crop, onProgress
             )
             webp = WebpMuxer.build(frames, workSide, exif)
         }
@@ -216,9 +244,10 @@ object StickerEngine {
         visualWidth: Int,
         visualHeight: Int,
         visualRotation: Int,
-        fit: Boolean,
+        crop: Crop,
         onProgress: (Float, String) -> Unit
     ): List<WebpMuxer.Frame> {
+        check(kind != Kind.STICKER) { "Un sticker importado no se recodifica" }
         val count = if (kind == Kind.IMAGE) {
             1
         } else {
@@ -249,7 +278,7 @@ object StickerEngine {
                             rotation = rotation
                         ) { bitmap ->
                             val rotated = rotate(bitmap, rotation)
-                            val squared = square(rotated, side, fit)
+                            val squared = square(rotated, side, crop)
                             frames.add(WebpMuxer.Frame(encodeFrame(squared, quality), frameDuration))
                             if (squared !== rotated) squared.recycle()
                             if (rotated !== bitmap) rotated.recycle()
@@ -271,7 +300,7 @@ object StickerEngine {
                 val displayH = if (rotation == 90 || rotation == 270) visualWidth else visualHeight
                 val safeW = displayW.coerceAtLeast(1)
                 val safeH = displayH.coerceAtLeast(1)
-                val scale = squareScale(side, safeW, safeH, fit)
+                val scale = decodeScale(side, safeW, safeH, crop)
                 val requestW = max(1, (safeW * scale).roundToInt())
                 val requestH = max(1, (safeH * scale).roundToInt())
 
@@ -288,7 +317,7 @@ object StickerEngine {
                             targetHeight = if (swap) requestW else requestH
                         ) { index, bitmap ->
                             val rotated = rotate(bitmap, rotation)
-                            val squared = square(rotated, side, fit)
+                            val squared = square(rotated, side, crop)
                             encoded[index] = encodeFrame(squared, quality)
                             if (squared !== rotated) squared.recycle()
                             if (rotated !== bitmap) rotated.recycle()
@@ -314,7 +343,7 @@ object StickerEngine {
                     try {
                         for (i in 0 until count) {
                             val timeUs = (startMs + ((i + 0.5) * durationMs / count).toLong()) * 1000
-                            retrieverFrame(retriever, timeUs, requestW, requestH, rotation, safeW, safeH, side, fit, quality)
+                            retrieverFrame(retriever, timeUs, requestW, requestH, rotation, safeW, safeH, side, crop, quality)
                                 ?.let { frames.add(WebpMuxer.Frame(it, frameDuration)) }
                             onProgress(0.16f + 0.72f * (i + 1) / count, "Cuadro ${i + 1} de $count")
                         }
@@ -334,13 +363,15 @@ object StickerEngine {
                 val movieH = movie.height().coerceAtLeast(1)
                 val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(bitmap)
-                val scale = squareScale(side, movieW, movieH, fit)
+                val (dx, dy, dw, _) = Crop.placement(crop, movieW, movieH, side).toList()
+                val scale = dw / (crop.width * movieW)
 
                 for (i in 0 until count) {
                     val time = ((startMs + ((i + 0.5) * durationMs / count).toLong()) % gifDuration).toInt()
                     bitmap.eraseColor(Color.TRANSPARENT)
                     canvas.save()
-                    canvas.translate((side - movieW * scale) / 2f, (side - movieH * scale) / 2f)
+                    canvas.clipRect(dx, dy, side - dx, side - dy)
+                    canvas.translate(dx - crop.left * movieW * scale, dy - crop.top * movieH * scale)
                     canvas.scale(scale, scale)
                     movie.setTime(time)
                     movie.draw(canvas, 0f, 0f)
@@ -352,13 +383,16 @@ object StickerEngine {
             }
 
             Kind.IMAGE -> {
-                val bitmap = decodeImage(context, uri, side)
-                val squared = square(bitmap, side, fit)
+                val zoomed = (side / max(crop.width, crop.height)).roundToInt().coerceAtMost(MAX_IMAGE_TARGET)
+                val bitmap = decodeImage(context, uri, zoomed)
+                val squared = square(bitmap, side, crop)
                 frames.add(WebpMuxer.Frame(encodeFrame(squared, quality), frameDuration))
                 if (squared !== bitmap) squared.recycle()
                 bitmap.recycle()
                 onProgress(0.88f, "Imagen lista")
             }
+
+            Kind.STICKER -> Unit // descartado por el check de arriba
         }
 
         if (frames.isEmpty()) throw IllegalStateException("No se pudo extraer ningún cuadro")
@@ -416,7 +450,7 @@ object StickerEngine {
         displayW: Int,
         displayH: Int,
         side: Int,
-        fit: Boolean,
+        crop: Crop,
         quality: Int
     ): ByteArray? {
         val raw = try {
@@ -436,7 +470,7 @@ object StickerEngine {
             current = copy
         }
         val rotated = orientRetrieverFrame(current, rotation, displayW, displayH)
-        val squared = square(rotated, side, fit)
+        val squared = square(rotated, side, crop)
         val data = encodeFrame(squared, quality)
         if (squared !== rotated) squared.recycle()
         if (rotated !== current) rotated.recycle()
@@ -444,24 +478,28 @@ object StickerEngine {
         return data
     }
 
-    /** Llenar (fit=false): cubre el cuadrado y recorta lo que sobra. Encajar: cabe entero, bordes transparentes. */
-    fun squareScale(side: Int, width: Int, height: Int, fit: Boolean): Float {
-        val sx = side.toFloat() / width.coerceAtLeast(1)
-        val sy = side.toFloat() / height.coerceAtLeast(1)
-        return if (fit) min(sx, sy) else max(sx, sy)
+    /**
+     * Escala a la que pedir el fotograma completo para que el recorte llegue a [side] px.
+     * No se amplía por encima del original (salvo que todo él sea menor que el sticker).
+     */
+    fun decodeScale(side: Int, width: Int, height: Int, crop: Crop): Float {
+        val w = width.coerceAtLeast(1)
+        val h = height.coerceAtLeast(1)
+        val wanted = side / max(crop.width * w, crop.height * h).coerceAtLeast(1f)
+        return min(wanted, max(1f, side.toFloat() / max(w, h)))
     }
 
-    private fun square(source: Bitmap, side: Int, fit: Boolean): Bitmap {
-        if (source.width == side && source.height == side) return source
+    /** Encaja el recorte en un cuadrado de [side]; lo que sobra queda transparente. */
+    private fun square(source: Bitmap, side: Int, crop: Crop): Bitmap {
         val output = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
-        val scale = squareScale(side, source.width, source.height, fit)
-        val drawW = source.width * scale
-        val drawH = source.height * scale
-        val left = (side - drawW) / 2f
-        val top = (side - drawH) / 2f
+        val (left, top, drawW, drawH) = Crop.placement(crop, source.width, source.height, side).toList()
+        val src = Rect(
+            (crop.left * source.width).roundToInt(), (crop.top * source.height).roundToInt(),
+            (crop.right * source.width).roundToInt(), (crop.bottom * source.height).roundToInt()
+        )
         val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-        canvas.drawBitmap(source, null, RectF(left, top, left + drawW, top + drawH), paint)
+        canvas.drawBitmap(source, src, RectF(left, top, left + drawW, top + drawH), paint)
         return output
     }
 

@@ -6,6 +6,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.Movie
 import android.graphics.Paint
 import android.graphics.Path
@@ -20,6 +23,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
@@ -64,6 +68,7 @@ private class FrameSource(
                 movie = bytes?.let { Movie.decodeByteArray(it, 0, it.size) }
             }
             StickerEngine.Kind.IMAGE -> image = decodeImage(720)
+            StickerEngine.Kind.STICKER -> Unit // se ve animado con AnimatedImageDrawable
         }
     }
 
@@ -71,6 +76,7 @@ private class FrameSource(
         StickerEngine.Kind.VIDEO -> videoFrame(timeMs, maxSide)
         StickerEngine.Kind.GIF -> gifFrame(timeMs, maxSide)
         StickerEngine.Kind.IMAGE -> image
+        StickerEngine.Kind.STICKER -> null
     }
 
     private fun videoFrame(timeMs: Long, maxSide: Int): Bitmap? {
@@ -121,15 +127,29 @@ private class FrameSource(
 // ---------------------------------------------------------------------------------------------
 
 /**
- * Capa del encuadre. Con [bitmap] lo dibuja; sin él (vídeo) solo dibuja encima del TextureView:
- * Llenar = oscurece lo que se recorta; Encajar = ajedrez en los bordes transparentes.
+ * Capa del encuadre: dibuja el fotograma (si hay [bitmap] o [drawable]; con vídeo va el TextureView
+ * debajo), oscurece lo que queda fuera del [crop] y deja moverlo (un dedo), hacer zoom (pellizco)
+ * o recortar libre tirando de las esquinas.
  */
 class CropPreviewView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
     var bitmap: Bitmap? = null
-        set(value) { field = value; invalidate() }
-    var fit: Boolean = false
         set(value) { field = value; invalidate(); (parent as? View)?.requestLayout() }
+    /** Sticker animado importado: se dibuja tal cual, sin recorte. */
+    var drawable: Drawable? = null
+        set(value) {
+            field?.callback = null
+            (field as? AnimatedImageDrawable)?.stop()
+            field = value
+            value?.callback = this
+            invalidate()
+            (parent as? View)?.requestLayout()
+        }
+    var crop: Crop = Crop.FULL
+        set(value) { field = value; invalidate() }
+    var editable = true
+    /** El usuario cambió el recorte a mano. */
+    var onCropChanged: ((Crop) -> Unit)? = null
     /** Tamaño del contenido (ya rotado) cuando no hay bitmap. */
     var contentWidth = 0
         set(value) { field = value; invalidate(); (parent as? View)?.requestLayout() }
@@ -144,74 +164,142 @@ class CropPreviewView @JvmOverloads constructor(context: Context, attrs: Attribu
         strokeWidth = 2f * density
         color = Color.WHITE
     }
-    private val checkA = Paint().apply { color = Color.rgb(0x2A, 0x2F, 0x36) }
-    private val checkB = Paint().apply { color = Color.rgb(0x1C, 0x20, 0x26) }
+    private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = Color.argb(90, 255, 255, 255)
+    }
+    private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 4f * density
+        strokeCap = Paint.Cap.ROUND
+        color = context.getColor(R.color.green_bright)
+    }
+    private val handleLen = 18f * density
+    private val cornerSlop = 30f * density
     private val path = Path()
     private val frame = RectF()
-    private val square = RectF()
+    private val cropRect = RectF()
+
+    private var dragCorner = -1
+    private var moving = false
+    private var lastX = 0f
+    private var lastY = 0f
+    private val scaler = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScale(detector: ScaleGestureDetector): Boolean {
+            // Separar los dedos = acercar = recorte más pequeño.
+            update(crop.scaled(1f / detector.scaleFactor))
+            return true
+        }
+    })
+
+    override fun verifyDrawable(who: Drawable): Boolean = who === drawable || super.verifyDrawable(who)
 
     private fun contentSize(): Pair<Float, Float>? {
         bitmap?.let { return it.width.toFloat() to it.height.toFloat() }
+        drawable?.let { if (it.intrinsicWidth > 0) return it.intrinsicWidth.toFloat() to it.intrinsicHeight.toFloat() }
         if (contentWidth <= 0 || contentHeight <= 0) return null
         return contentWidth.toFloat() to contentHeight.toFloat()
     }
 
-    /** Calcula, para una vista de w×h, el rectángulo del fotograma y el del sticker. */
-    fun layoutRects(w: Int, h: Int, outFrame: RectF, outSquare: RectF): Boolean {
+    /** Calcula, para una vista de w×h, el rectángulo del fotograma y el del recorte. */
+    fun layoutRects(w: Int, h: Int, outFrame: RectF, outCrop: RectF): Boolean {
         val (cw, ch) = contentSize() ?: return false
-        // Caja en unidades del contenido: Llenar = contenido con el cuadrado dentro; Encajar = cuadrado con el contenido dentro.
-        val q = if (fit) max(cw, ch) else min(cw, ch)
-        val unionW = if (fit) q else cw
-        val unionH = if (fit) q else ch
-        val k = min(w / unionW, h / unionH) * 0.94f
-        val ox = (w - unionW * k) / 2f
-        val oy = (h - unionH * k) / 2f
-        outSquare.set(ox + (unionW - q) / 2f * k, oy + (unionH - q) / 2f * k, 0f, 0f)
-        outSquare.right = outSquare.left + q * k
-        outSquare.bottom = outSquare.top + q * k
-        outFrame.set(ox + (unionW - cw) / 2f * k, oy + (unionH - ch) / 2f * k, 0f, 0f)
-        outFrame.right = outFrame.left + cw * k
-        outFrame.bottom = outFrame.top + ch * k
+        val k = min(w / cw, h / ch) * 0.94f
+        val ox = (w - cw * k) / 2f
+        val oy = (h - ch * k) / 2f
+        outFrame.set(ox, oy, ox + cw * k, oy + ch * k)
+        val c = if (drawable != null) Crop.FULL else crop
+        outCrop.set(
+            ox + c.left * cw * k, oy + c.top * ch * k,
+            ox + c.right * cw * k, oy + c.bottom * ch * k
+        )
         return true
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (!layoutRects(width, height, frame, square)) return
-        if (fit) drawChecker(canvas)
+        if (!layoutRects(width, height, frame, cropRect)) return
         bitmap?.let { canvas.drawBitmap(it, null, frame, bitmapPaint) }
-        if (!fit) {
-            path.reset()
-            path.fillType = Path.FillType.EVEN_ODD
-            path.addRect(frame, Path.Direction.CW)
-            path.addRect(square, Path.Direction.CW)
-            canvas.drawPath(path, dimPaint)
+        drawable?.let {
+            it.setBounds(frame.left.roundToInt(), frame.top.roundToInt(), frame.right.roundToInt(), frame.bottom.roundToInt())
+            it.draw(canvas)
+            return
         }
-        canvas.drawRect(square, strokePaint)
-    }
-
-    /** Ajedrez solo en (cuadrado − fotograma), así vale tanto debajo como encima del vídeo. */
-    private fun drawChecker(canvas: Canvas) {
-        val cell = 8f * density
         path.reset()
         path.fillType = Path.FillType.EVEN_ODD
-        path.addRect(square, Path.Direction.CW)
         path.addRect(frame, Path.Direction.CW)
-        canvas.save()
-        canvas.clipPath(path)
-        var y = square.top
-        var row = 0
-        while (y < square.bottom) {
-            var x = square.left
-            var col = row
-            while (x < square.right) {
-                canvas.drawRect(x, y, x + cell, y + cell, if (col % 2 == 0) checkA else checkB)
-                x += cell
-                col++
-            }
-            y += cell
-            row++
+        path.addRect(cropRect, Path.Direction.CW)
+        canvas.drawPath(path, dimPaint)
+        // Tercios, como en cualquier editor de recorte.
+        for (i in 1..2) {
+            val x = cropRect.left + cropRect.width() * i / 3f
+            val y = cropRect.top + cropRect.height() * i / 3f
+            canvas.drawLine(x, cropRect.top, x, cropRect.bottom, gridPaint)
+            canvas.drawLine(cropRect.left, y, cropRect.right, y, gridPaint)
         }
-        canvas.restore()
+        canvas.drawRect(cropRect, strokePaint)
+        if (!editable) return
+        for (corner in 0..3) {
+            val (x, y) = cornerPoint(corner)
+            val sx = if (corner == 0 || corner == 3) 1 else -1
+            val sy = if (corner == 0 || corner == 1) 1 else -1
+            canvas.drawLine(x, y, x + sx * handleLen, y, handlePaint)
+            canvas.drawLine(x, y, x, y + sy * handleLen, handlePaint)
+        }
+    }
+
+    private fun cornerPoint(corner: Int): Pair<Float, Float> = when (corner) {
+        0 -> cropRect.left to cropRect.top
+        1 -> cropRect.right to cropRect.top
+        2 -> cropRect.right to cropRect.bottom
+        else -> cropRect.left to cropRect.bottom
+    }
+
+    private fun update(next: Crop) {
+        if (next == crop) return
+        crop = next
+        onCropChanged?.invoke(next)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!editable || drawable != null || !layoutRects(width, height, frame, cropRect)) return false
+        scaler.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                parent?.requestDisallowInterceptTouchEvent(true)
+                dragCorner = (0..3).firstOrNull { corner ->
+                    val (x, y) = cornerPoint(corner)
+                    abs(event.x - x) <= cornerSlop && abs(event.y - y) <= cornerSlop
+                } ?: -1
+                moving = dragCorner < 0
+                lastX = event.x
+                lastY = event.y
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                // Con dos dedos solo zoom.
+                dragCorner = -1
+                moving = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (scaler.isInProgress || event.pointerCount > 1) return true
+                val fw = frame.width().coerceAtLeast(1f)
+                val fh = frame.height().coerceAtLeast(1f)
+                if (dragCorner >= 0) {
+                    update(crop.withCorner(dragCorner, (event.x - frame.left) / fw, (event.y - frame.top) / fh))
+                } else if (moving) {
+                    update(crop.moved((event.x - lastX) / fw, (event.y - lastY) / fh))
+                }
+                lastX = event.x
+                lastY = event.y
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                dragCorner = -1
+                moving = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
+        }
+        return true
     }
 }
 
@@ -366,9 +454,13 @@ class FilmstripView @JvmOverloads constructor(context: Context, attrs: Attribute
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
+                // Dentro del tramo manda «mover»: con un audio largo el tramo es estrecho y las asas lo tapaban.
+                val startDist = abs(event.x - (sx - handleW / 2))
+                val endDist = abs(event.x - (ex + handleW / 2))
                 drag = when {
-                    abs(event.x - (sx - handleW / 2)) <= touchSlop -> Drag.START
-                    abs(event.x - (ex + handleW / 2)) <= touchSlop -> Drag.END
+                    event.x > sx && event.x < ex -> Drag.MOVE
+                    startDist <= touchSlop && startDist <= endDist -> Drag.START
+                    endDist <= touchSlop -> Drag.END
                     else -> Drag.MOVE
                 }
                 grabOffset = if (event.x in sx..ex) frac - startFrac else (endFrac - startFrac) / 2f
@@ -458,12 +550,17 @@ class EditorController(
     private var pendingSeeks = 0
     private var loopRunning = false
 
-    var fit: Boolean = false
+    /** Recorte actual (lo que se mandará al motor). */
+    var cropArea: Crop
+        get() = crop.crop
         set(value) {
-            field = value
-            crop.fit = value
+            crop.crop = value
             updateInfo()
         }
+
+    /** Recorte por defecto: el cuadrado centrado (Cuadrado) o el fotograma entero (Completo). */
+    fun presetCrop(full: Boolean): Crop =
+        if (full) Crop.FULL else Crop.centeredSquare(displayW, displayH)
 
     private val tick = object : Runnable {
         override fun run() {
@@ -505,7 +602,14 @@ class EditorController(
             override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
         }
         playButton.setOnClickListener { if (playing) pause() else play() }
+        crop.onCropChanged = {
+            updateInfo()
+            onUserCrop?.invoke()
+        }
     }
+
+    /** El usuario movió, amplió o recortó a mano. */
+    var onUserCrop: (() -> Unit)? = null
 
     fun load(uri: Uri, kind: StickerEngine.Kind, width: Int, height: Int, rotation: Int, durationMs: Long, audioUri: Uri?) {
         stopPlayers()
@@ -519,15 +623,30 @@ class EditorController(
         displayH = if (swap) width else height
 
         crop.bitmap = null
+        crop.drawable = null
+        crop.editable = kind != StickerEngine.Kind.STICKER
         crop.contentWidth = displayW
         crop.contentHeight = displayH
         texture.visibility = if (kind == StickerEngine.Kind.VIDEO) View.VISIBLE else View.GONE
-        strip.visibility = if (kind == StickerEngine.Kind.IMAGE) View.GONE else View.VISIBLE
-        strip.reset(if (kind == StickerEngine.Kind.IMAGE) 0 else THUMBS)
+        // Imagen y sticker: la tira (sin miniaturas) elige el tramo del audio.
+        strip.reset(if (kind.audioTimeline) 0 else THUMBS)
         updateInfo()
 
         if (kind == StickerEngine.Kind.VIDEO) prepareVideo(uri)
         prepareAudio()
+
+        if (kind == StickerEngine.Kind.STICKER) {
+            loadJob = scope.launch {
+                val animated = withContext(worker) {
+                    runCatching { ImageDecoder.decodeDrawable(ImageDecoder.createSource(context.contentResolver, uri)) }
+                        .onFailure { DebugLog.e("editor: no se pudo abrir el sticker", it) }
+                        .getOrNull()
+                } ?: return@launch
+                crop.drawable = animated
+                (animated as? AnimatedImageDrawable)?.start()
+            }
+            return
+        }
 
         loadJob = scope.launch {
             val opened = withContext(worker) {
@@ -539,7 +658,7 @@ class EditorController(
                     .also { source = it }
             } ?: return@launch
             if (kind != StickerEngine.Kind.VIDEO) crop.bitmap = withContext(worker) { opened.frameAt(0, STATIC_SIDE) }
-            if (kind == StickerEngine.Kind.IMAGE || durationMs <= 0) return@launch
+            if (kind.audioTimeline || durationMs <= 0) return@launch
             for (i in 0 until THUMBS) {
                 if (!isActive) return@launch
                 val t = ((i + 0.5) * durationMs / THUMBS).toLong()
@@ -640,7 +759,8 @@ class EditorController(
     }
 
     /** Igual que StickerEngine: (audio aparte ? 0 : inicio del tramo) + sincronía, nunca negativo. */
-    private fun audioStartMs(): Long = ((if (audioUri == null) startMs else 0L) + syncMs).coerceAtLeast(0L)
+    private fun audioStartMs(): Long =
+        ((if (audioUri == null || kind.audioTimeline) startMs else 0L) + syncMs).coerceAtLeast(0L)
 
     private fun prepareVideo(uri: Uri) {
         videoReady = false
@@ -713,19 +833,23 @@ class EditorController(
     }
 
     private fun updateInfo() {
+        if (kind == StickerEngine.Kind.STICKER) {
+            info.text = "Sticker importado: se mantiene tal cual; solo se le añade el audio"
+            return
+        }
         if (displayW <= 0 || displayH <= 0) {
             info.text = ""
             return
         }
-        val ratio = aspectLabel(displayW, displayH)
+        val c = crop.crop
+        val w = (c.width * displayW).roundToInt().coerceAtLeast(1)
+        val h = (c.height * displayH).roundToInt().coerceAtLeast(1)
         val effect = when {
-            abs(displayW - displayH) <= 2 -> "ya es cuadrado: no se recorta nada"
-            fit -> if (displayH > displayW) "bordes transparentes a los lados"
-                   else "bordes transparentes arriba y abajo"
-            displayH > displayW -> "se recorta arriba y abajo"
-            else -> "se recortan los lados"
+            abs(w - h) <= max(2, max(w, h) / 50) -> "llena el sticker"
+            h > w -> "bordes transparentes a los lados"
+            else -> "bordes transparentes arriba y abajo"
         }
-        info.text = "$displayW×$displayH · $ratio → sticker 1:1 · $effect"
+        info.text = "Recorte $w×$h · ${aspectLabel(w, h)} → sticker 1:1 · $effect"
     }
 }
 
