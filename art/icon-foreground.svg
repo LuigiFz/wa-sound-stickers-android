@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+ <!-- Sound Stickers: pegatina verde con la esquina despegada y un ecualizador hundido. -->
+ <defs>
+  <linearGradient id="face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6CF59A"/><stop offset=".55" stop-color="#30D158"/><stop offset="1" stop-color="#169B42"/></linearGradient>
+  <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <linearGradient id="curl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".6" stop-color="#D6F5E1"/><stop offset="1" stop-color="#8FC7A3"/></linearGradient>
+  <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0A2A16"/><stop offset="1" stop-color="#04160C"/></linearGradient>
+  <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="22" stdDeviation="22" flood-color="#000" flood-opacity=".6"/></filter>
+  <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="26"/></filter>
+  <filter id="inset"><feOffset dy="3"/><feGaussianBlur stdDeviation="2" result="o"/><feComposite in="SourceGraphic" in2="o" operator="over"/></filter>
+  <clipPath id="cut"><path d="M176 136h160a40 40 0 0 1 40 40v112l-88 88H176a40 40 0 0 1-40-40V176a40 40 0 0 1 40-40z"/></clipPath>
+ </defs>
+ <ellipse cx="256" cy="300" rx="150" ry="120" fill="#30D158" opacity=".35" filter="url(#glow)"/>
+ <g filter="url(#shadow)" transform="translate(256 256) scale(1.02) translate(-256 -248)">
+  <g clip-path="url(#cut)">
+   <rect x="136" y="136" width="240" height="240" fill="url(#face)"/>
+   <ellipse cx="236" cy="150" rx="150" ry="70" fill="url(#gloss)"/>
+   <g filter="url(#inset)" fill="url(#bar)">
+    <rect x="186" y="226" width="26" height="60" rx="13"/>
+    <rect x="226" y="188" width="26" height="136" rx="13"/>
+    <rect x="266" y="208" width="26" height="96" rx="13"/>
+    <rect x="306" y="236" width="26" height="40" rx="13"/>
+   </g>
+  </g>
+  <path d="M376 288l-88 88c6-30 10-58 2-84 26 6 56 2 86-4z" fill="url(#curl)"/>
+  <path d="M376 288c-30 6-60 10-86 4" stroke="#0B5A26" stroke-opacity=".35" stroke-width="3" fill="none"/>
+ </g>
+</svg>
