@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sound Stickers: stickers de WhatsApp con sonido (app Android)</title>
+<meta name="description" content="App Android gratuita y de código abierto para crear stickers de WhatsApp con sonido desde un vídeo, GIF o imagen. Todo se procesa en tu móvil, sin nube.">
+<link rel="canonical" href="https://luigifz.github.io/wa-sound-stickers-android/">
+<link rel="icon" href="assets/logo.png">
+<meta name="theme-color" content="#05070A">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Sound Stickers: stickers de WhatsApp con sonido">
+<meta property="og:description" content="Crea stickers de WhatsApp que suenan, desde un vídeo, GIF o imagen. Todo en tu móvil.">
+<meta property="og:url" content="https://luigifz.github.io/wa-sound-stickers-android/">
+<meta property="og:image" content="https://luigifz.github.io/wa-sound-stickers-android/assets/shots/editor.webp">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Sound Stickers",
+  "operatingSystem": "Android 10+",
+  "applicationCategory": "MultimediaApplication",
+  "description": "Crea stickers de WhatsApp con sonido desde un vídeo, GIF o imagen. Todo se procesa en el móvil.",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+  "downloadUrl": "https://github.com/LuigiFz/wa-sound-stickers-android/releases/latest",
+  "codeRepository": "https://github.com/LuigiFz/wa-sound-stickers-android"
+}
+</script>
+<style>
+  :root {
+    --bg: #05070A;
+    --foreground: #0F161C;
+    --border-default: rgba(255, 255, 255, .08);
+    --text: #F5F8FA;
+    --text-dim: #9AA6B2;
+    --green: #30D158;
+    --green-bright: #4AE07A;
+    --amber: #FFD60A;
+    --space-m: 12px;
+    --radius-s: 8px;
+    --radius-2xl: 20px;
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: dark; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(900px 500px at 15% -10%, rgba(48, 209, 88, .18), transparent 60%),
+      radial-gradient(700px 400px at 100% 0%, rgba(10, 132, 255, .10), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  a { color: var(--green-bright); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+  header { padding: 64px 0 32px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand img { width: 56px; height: 56px; border-radius: 14px; }
+  .eyebrow { letter-spacing: .18em; text-transform: uppercase; font-size: 12px; color: var(--green); }
+  h1 { font-size: clamp(34px, 6vw, 56px); line-height: 1.05; letter-spacing: -.02em; margin: 28px 0 14px; font-weight: 600; }
+  .lead { color: var(--text-dim); font-size: 18px; max-width: 620px; margin: 0; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 22px;
+    border-radius: 14px; font-weight: 600; text-decoration: none;
+  }
+  .btn-primary { background: var(--green); color: #04130A; }
+  .btn-primary:hover { background: var(--green-bright); }
+  .btn-ghost { border: 1px solid var(--border-default); color: var(--text); }
+  .btn-ghost:hover { border-color: rgba(255, 255, 255, .25); }
+  .note { color: var(--text-dim); font-size: 13px; margin-top: 12px; }
+
+  /* Carrusel: misma estructura y comportamiento que el Carousel de OpenUI (thesysdev/openui, react-ui). */
+  .openui-carousel { position: relative; display: flex; margin: 24px 0 8px; }
+  .openui-carousel-content {
+    position: relative; display: flex; flex-direction: row; gap: var(--space-m);
+    overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+    padding-bottom: 4px;
+  }
+  .openui-carousel-content::-webkit-scrollbar { display: none; }
+  .openui-carousel-content > * { scroll-snap-align: start; }
+  .openui-carousel-content--mask-left.openui-carousel-content--mask-right {
+    -webkit-mask-image: linear-gradient(to right, transparent, black 40px, black calc(100% - 40px), transparent);
+    mask-image: linear-gradient(to right, transparent, black 40px, black calc(100% - 40px), transparent);
+  }
+  .openui-carousel-content--mask-left:not(.openui-carousel-content--mask-right) {
+    -webkit-mask-image: linear-gradient(to right, transparent, black 40px, black);
+    mask-image: linear-gradient(to right, transparent, black 40px, black);
+  }
+  .openui-carousel-content--mask-right:not(.openui-carousel-content--mask-left) {
+    -webkit-mask-image: linear-gradient(to left, transparent, black 40px, black);
+    mask-image: linear-gradient(to left, transparent, black 40px, black);
+  }
+  .openui-carousel-item {
+    display: flex; flex-direction: column; gap: var(--space-m);
+    width: 280px; flex-shrink: 0; margin: 0;
+    border-radius: var(--radius-2xl); background-color: var(--foreground);
+    padding: var(--space-m); border: 1px solid var(--border-default);
+  }
+  .openui-carousel-item img {
+    width: 100%; height: auto; aspect-ratio: 720 / 1450; object-fit: cover; object-position: top;
+    border-radius: 12px; display: block; background: var(--bg);
+  }
+  .openui-carousel-item figcaption { padding: 0 4px 4px; }
+  .openui-carousel-item strong { display: block; font-weight: 600; }
+  .openui-carousel-item span { color: var(--text-dim); font-size: 14px; }
+  .openui-carousel-button {
+    position: absolute; top: 50%; z-index: 10; transform: translateY(-50%);
+    background: var(--foreground); display: flex; align-items: center; justify-content: center;
+    border-radius: var(--radius-s);
+  }
+  .openui-carousel-button[hidden] { display: none; }
+  .openui-carousel-button-left { left: -12px; }
+  .openui-carousel-button-right { right: -12px; }
+  .openui-carousel-button button {
+    width: 36px; height: 36px; display: grid; place-items: center; cursor: pointer;
+    border-radius: var(--radius-s); border: 1px solid var(--border-default);
+    background: #18222B; color: var(--text);
+  }
+  .openui-carousel-button button:hover { background: #22303B; }
+  .openui-carousel-button button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+  @media (max-width: 400px) { .openui-carousel-item { width: 248px; } }
+
+  section { padding: 40px 0; }
+  h2 { font-size: 26px; letter-spacing: -.01em; margin: 0 0 6px; font-weight: 600; }
+  .sub { color: var(--text-dim); margin: 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-top: 20px; }
+  .card { background: var(--foreground); border: 1px solid var(--border-default); border-radius: var(--radius-2xl); padding: 18px; }
+  .card h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
+  .card p { margin: 0; color: var(--text-dim); font-size: 14px; }
+  ol { color: var(--text-dim); padding-left: 20px; }
+  ol li { margin: 6px 0; }
+  .warn { border-color: rgba(255, 214, 10, .35); }
+  .warn h3 { color: var(--amber); }
+  footer { padding: 32px 0 56px; color: var(--text-dim); font-size: 13px; border-top: 1px solid var(--border-default); }
+  @media (prefers-reduced-motion: reduce) { .openui-carousel-content { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <img src="assets/logo.png" alt="" width="56" height="56">
+      <span class="eyebrow">Sound Stickers · Android</span>
+    </div>
+    <h1>Stickers de WhatsApp<br>que suenan.</h1>
+    <p class="lead">Convierte un vídeo, GIF o imagen en un sticker con sonido, o ponle audio a un sticker que ya tienes. Todo se procesa en tu móvil: nada se sube a ningún servidor.</p>
+    <div class="cta">
+      <a class="btn btn-primary" href="https://github.com/LuigiFz/wa-sound-stickers-android/releases/latest">Descargar APK</a>
+      <a class="btn btn-ghost" href="https://github.com/LuigiFz/wa-sound-stickers-android">Código en GitHub</a>
+    </div>
+    <p class="note">Gratis y de código abierto · Android 10 o superior · Uso personal, no comercial</p>
+  </header>
+
+  <section aria-labelledby="capturas">
+    <h2 id="capturas">Así es la app</h2>
+    <p class="sub">Capturas reales en un móvil Android.</p>
+
+    <div class="openui-carousel openui-carousel--card" data-carousel>
+      <div class="openui-carousel-content" data-carousel-content tabindex="0" aria-label="Capturas de la app">
+        <figure class="openui-carousel-item">
+          <img src="assets/shots/inicio.webp" width="720" height="1450" alt="Pantalla inicial: elegir vídeo, GIF o imagen, o ponerle audio a un sticker de WhatsApp">
+          <figcaption><strong>Elige la fuente</strong><span>Vídeo, GIF, imagen o un sticker de WhatsApp.</span></figcaption>
+        </figure>
+        <figure class="openui-carousel-item">
+          <img src="assets/shots/editor.webp" width="720" height="1450" alt="Editor con recorte libre del vídeo y línea de tiempo con fotogramas" loading="lazy">
+          <figcaption><strong>Recorta y encuadra</strong><span>Mueve, haz zoom y recorta libremente.</span></figcaption>
+        </figure>
+        <figure class="openui-carousel-item">
+          <img src="assets/shots/importar.webp" width="720" height="1450" alt="Sticker animado de WhatsApp importado en el editor" loading="lazy">
+          <figcaption><strong>Importa tus stickers</strong><span>Toma un sticker animado sin sonido…</span></figcaption>
+        </figure>
+        <figure class="openui-carousel-item">
+          <img src="assets/shots/audio.webp" width="720" height="1450" alt="Herramienta de audio con selector de audio y sincronía audio/vídeo" loading="lazy">
+          <figcaption><strong>…y ponle audio</strong><span>Elige el audio y ajusta la sincronía.</span></figcaption>
+        </figure>
+        <figure class="openui-carousel-item">
+          <img src="assets/shots/formato.webp" width="720" height="1450" alt="Opciones de tamaño y cuadros por segundo del sticker" loading="lazy">
+          <figcaption><strong>Calidad a tu medida</strong><span>Tamaño y fps, siempre por debajo de 1 MB.</span></figcaption>
+        </figure>
+        <figure class="openui-carousel-item">
+          <img src="assets/shots/listo.webp" width="720" height="1450" alt="Sticker listo con vista previa y botones Enviar y Guardar" loading="lazy">
+          <figcaption><strong>Listo para enviar</strong><span>Envíalo a un chat o guárdalo.</span></figcaption>
+        </figure>
+        <figure class="openui-carousel-item">
+          <img src="assets/shots/privacidad.webp" width="720" height="1450" alt="Ayuda con avisos y opción de buscar actualizaciones" loading="lazy">
+          <figcaption><strong>Claro y transparente</strong><span>Avisos visibles y actualizaciones desde la app.</span></figcaption>
+        </figure>
+      </div>
+      <div class="openui-carousel-button openui-carousel-button-left" data-carousel-prev hidden>
+        <button type="button" aria-label="Anterior"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+      </div>
+      <div class="openui-carousel-button openui-carousel-button-right" data-carousel-next hidden>
+        <button type="button" aria-label="Siguiente"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="que-hace">
+    <h2 id="que-hace">Qué puedes hacer</h2>
+    <div class="grid">
+      <div class="card"><h3>Desde vídeo, GIF o imagen</h3><p>Con el audio del propio vídeo o con un audio aparte.</p></div>
+      <div class="card"><h3>Stickers de WhatsApp</h3><p>Importa un sticker animado que ya tengas y ponle sonido sin perder calidad.</p></div>
+      <div class="card"><h3>Editor completo</h3><p>Recorte libre, tramo, tamaño, fps y sincronía de audio ±200 ms.</p></div>
+      <div class="card"><h3>Comparte desde WhatsApp</h3><p>Abre un vídeo en WhatsApp → Compartir → Sound Stickers.</p></div>
+      <div class="card"><h3>Todo en tu móvil</h3><p>Sin cuentas, sin nube, sin analítica. El sticker se crea en el teléfono.</p></div>
+      <div class="card"><h3>Pack y autor</h3><p>Pon nombre de pack y autor a tus stickers.</p></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="instalar">
+    <h2 id="instalar">Cómo instalarla</h2>
+    <ol>
+      <li>Descarga el APK de la <a href="https://github.com/LuigiFz/wa-sound-stickers-android/releases/latest">última versión</a>.</li>
+      <li>Ábrelo y permite instalar apps de esta fuente si Android lo pide.</li>
+      <li>Vincula tu WhatsApp dentro de la app con un código (solo una vez).</li>
+      <li>Crea tu primer sticker y envíalo. Las actualizaciones se avisan dentro de la app.</li>
+    </ol>
+    <div class="card warn">
+      <h3>Antes de usarla</h3>
+      <p>App no oficial, sin relación con WhatsApp ni Meta. Envía los stickers con tu propia sesión de WhatsApp Web usando funciones internas no públicas: WhatsApp podría considerarlo contrario a sus condiciones y limitar tu cuenta. Úsala con moderación y bajo tu responsabilidad.</p>
+    </div>
+  </section>
+
+  <footer>
+    Sound Stickers · <a href="https://github.com/LuigiFz/wa-sound-stickers-android">GitHub</a> ·
+    Licencia PolyForm Noncommercial 1.0.0 · Carrusel basado en el componente Carousel de <a href="https://github.com/thesysdev/openui">OpenUI</a>.
+  </footer>
+</div>
+
+<script>
+// Port del Carousel de OpenUI (react-ui): flechas solo si se puede desplazar, máscara en los bordes y salto por tarjeta.
+document.querySelectorAll("[data-carousel]").forEach(function (root) {
+  var content = root.querySelector("[data-carousel-content]");
+  var prev = root.querySelector("[data-carousel-prev]");
+  var next = root.querySelector("[data-carousel-next]");
+  var itemsToScroll = 1;
+
+  function update() {
+    var canLeft = content.scrollLeft > 0;
+    var canRight = Math.ceil(content.scrollLeft) + content.offsetWidth < content.scrollWidth;
+    prev.hidden = !canLeft;
+    next.hidden = !canRight;
+    content.classList.toggle("openui-carousel-content--mask-left", canLeft);
+    content.classList.toggle("openui-carousel-content--mask-right", canRight);
+  }
+
+  function scroll(direction) {
+    var items = Array.prototype.slice.call(content.children);
+    if (!items.length) return;
+    var left = content.getBoundingClientRect().left;
+    var current = items.findIndex(function (el) { return el.getBoundingClientRect().left >= left; });
+    if (current === -1) current = items.length - 1;
+    var target = direction === "left"
+      ? Math.max(0, current - itemsToScroll)
+      : Math.min(items.length - 1, current + itemsToScroll);
+    var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    content.scrollTo({ left: items[target].offsetLeft - content.offsetLeft, behavior: reduce ? "auto" : "smooth" });
+  }
+
+  prev.querySelector("button").addEventListener("click", function () { scroll("left"); });
+  next.querySelector("button").addEventListener("click", function () { scroll("right"); });
+  content.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowLeft") { e.preventDefault(); scroll("left"); }
+    if (e.key === "ArrowRight") { e.preventDefault(); scroll("right"); }
+  });
+  content.addEventListener("scroll", update, { passive: true });
+  new ResizeObserver(update).observe(content);
+  update();
+});
+</script>
+</body>
+</html>
