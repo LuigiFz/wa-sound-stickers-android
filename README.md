@@ -1,3 +1,5 @@
+<p align="center"><img src="art/logo-256.png" width="128" alt="Logo de Sound Stickers"></p>
+
 # Sound Stickers
 
 Crea **stickers de WhatsApp con sonido** desde un vídeo, GIF o imagen, directamente en tu
