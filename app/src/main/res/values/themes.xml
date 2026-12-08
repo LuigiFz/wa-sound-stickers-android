@@ -90,6 +90,17 @@
         <item name="android:textColor">@color/on_green</item>
     </style>
 
+    <!-- Mismo aspecto que Widget.App.TextInput, pero con las medidas de un desplegable (selector de país). -->
+    <style name="Widget.App.TextInput.Dropdown" parent="Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu">
+        <item name="boxCornerRadiusTopStart">18dp</item>
+        <item name="boxCornerRadiusTopEnd">18dp</item>
+        <item name="boxCornerRadiusBottomStart">18dp</item>
+        <item name="boxCornerRadiusBottomEnd">18dp</item>
+        <item name="boxStrokeColor">@color/green</item>
+        <item name="boxBackgroundColor">#0DFFFFFF</item>
+        <item name="hintTextColor">@color/text_muted</item>
+    </style>
+
     <style name="Widget.App.TextInput" parent="Widget.Material3.TextInputLayout.OutlinedBox">
         <item name="boxCornerRadiusTopStart">18dp</item>
         <item name="boxCornerRadiusTopEnd">18dp</item>

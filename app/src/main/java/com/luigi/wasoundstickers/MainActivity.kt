@@ -1534,9 +1534,7 @@ class MainActivity : AppCompatActivity() {
               var bestLength = 999999;
               for (var i = 0; i < nodes.length; i++) {
                 var text = (nodes[i].textContent || '').toLowerCase();
-                if (text.indexOf('número de teléfono') !== -1 ||
-                    text.indexOf('numero de telefono') !== -1 ||
-                    text.indexOf('phone number') !== -1) {
+                if (/n[uú]mero de tel[eé]fon[oe]|phone number|num[eé]ro de t[eé]l[eé]phone|numero di telefono|telefonnummer/.test(text)) {
                   if (text.length < bestLength) {
                     best = nodes[i];
                     bestLength = text.length;
@@ -2186,7 +2184,7 @@ class MainActivity : AppCompatActivity() {
          */
         private const val LOGOUT_JS = """
             (function(){
-              var LOGOUT = /^\s*(cerrar sesi[oó]n|log ?out)\s*$/i;
+              var LOGOUT = /^\s*(cerrar sesi[oó]n|log ?out|desconectar|sair)\s*$/i;
               function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
               function find(re, root){
                 var n = (root || document).querySelectorAll('[role=button],button,[role=menuitem],li,div[tabindex],span[data-icon]');
@@ -2199,8 +2197,8 @@ class MainActivity : AppCompatActivity() {
               (async function(){
                 try {
                   var item = find(LOGOUT);
-                  if (!item) { var menu = find(/^(men[uú]|m[aá]s opciones|more options)$/i); if (menu) { menu.click(); await sleep(700); item = find(LOGOUT); } }
-                  if (!item) { var settings = find(/^(ajustes|configuraci[oó]n|settings)$/i); if (settings) { settings.click(); await sleep(900); item = find(LOGOUT); } }
+                  if (!item) { var menu = find(/^(men[uú]|m[aá]s opciones|mais op[cç][oõ]es|more options)$/i); if (menu) { menu.click(); await sleep(700); item = find(LOGOUT); } }
+                  if (!item) { var settings = find(/^(ajustes|configuraci[oó]n|configura[cç][oõ]es|settings)$/i); if (settings) { settings.click(); await sleep(900); item = find(LOGOUT); } }
                   if (!item) { window.__wssLogout = 'sin-opcion'; return; }
                   item.click();
                   await sleep(900);
@@ -2218,7 +2216,7 @@ class MainActivity : AppCompatActivity() {
         private const val LOGGED_OUT_JS = """
             (function(){
               if (document.querySelector('#pane-side')) return false;
-              return /n[uú]mero de tel[eé]fono|phone number|c[oó]digo QR|QR code/i.test(document.body.innerText || '');
+              return /n[uú]mero de tel[eé]fon[oe]|phone number|c[oó]digo QR|QR code/i.test(document.body.innerText || '');
             })()
         """
 
