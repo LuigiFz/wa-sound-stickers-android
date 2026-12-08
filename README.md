@@ -37,7 +37,7 @@ sin servidores, sin cuentas y sin telemetría.
 ## Características
 
 - **Editor**: vista previa en bucle con el audio exacto del sticker, línea de tiempo con asas
-  y onda de audio para recortar y encuadre **Llenar** (recorta) o **Encajar** (bordes transparentes).
+  y onda de audio para recortar y encuadre **Llenar** (recorta) o **Encajar** (bordes transparentes); gira 90° y voltea en horizontal.
 - **Audio** del propio vídeo o de otro archivo, con ajuste de sincronía ±200 ms.
 - **Formato**: 512/384/256 px y 30/20/12/8 fps, ajustado automáticamente al límite de 1 MB.
 - **Vista previa con sonido** del sticker terminado antes de enviarlo.
