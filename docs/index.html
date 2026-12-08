@@ -302,6 +302,28 @@
   footer a { color: var(--text-dim); }
   footer a:hover { color: var(--text); }
 
+  /* Desarrolladores */
+  .team { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 32px; }
+  @media (max-width: 720px) { .team { grid-template-columns: 1fr; } }
+  .person { position: relative; padding: 26px; border-radius: var(--radius-2xl); background: var(--foreground); border: 1px solid var(--border-default); overflow: hidden; transition: border-color .3s; }
+  .person::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s;
+    background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), rgba(74, 224, 122, .12), transparent 60%); }
+  .person:hover { border-color: var(--border-strong); }
+  .person:hover::before { opacity: 1; }
+  .person-top { display: flex; align-items: center; gap: 14px; }
+  .mono { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; flex: none;
+    font-weight: 700; letter-spacing: -.02em; color: #04130A; background: var(--green); }
+  .mono-code { background: var(--text); color: var(--bg); font-family: ui-monospace, Consolas, monospace; font-size: 15px; }
+  .person h3 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+  .person .role { color: var(--text-dim); font-size: 14px; }
+  .person p { color: var(--text-dim); font-size: 15px; margin: 16px 0 0; }
+  .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; position: relative; }
+  .links a { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 14px; border-radius: 11px;
+    border: 1px solid var(--border-strong); background: var(--glass); color: var(--text); font-size: 14px; font-weight: 500; text-decoration: none;
+    transition: border-color .2s, background .2s; }
+  .links a:hover { border-color: rgba(255, 255, 255, .3); background: rgba(255, 255, 255, .07); }
+  .links a:focus-visible { outline: 2px solid var(--green-bright); outline-offset: 2px; }
+
   /* Scroll-triggered reveal */
   [data-reveal] { opacity: 0; transform: translateY(24px); transition: opacity .8s var(--ease-out), transform .8s var(--ease-out); }
   [data-reveal].in { opacity: 1; transform: none; }
@@ -323,6 +345,7 @@
       <a href="#capturas">Capturas</a>
       <a href="#funciones">Funciones</a>
       <a href="#instalar">Instalar</a>
+      <a href="#equipo">Equipo</a>
       <a class="btn btn-primary btn-sm" href="https://github.com/LuigiFz/wa-sound-stickers-android/releases/latest/download/SoundStickers.apk" download>Descargar</a>
     </div>
   </div>
@@ -472,6 +495,38 @@
     </div>
   </section>
 
+  <section id="equipo" aria-labelledby="t-equipo">
+    <div data-reveal>
+      <span class="kicker">Desarrolladores</span>
+      <h2 id="t-equipo">Hecho por gente, no por una empresa.</h2>
+    </div>
+    <div class="team">
+      <article class="person" data-spotlight data-reveal>
+        <div class="person-top">
+          <span class="mono" aria-hidden="true">LF</span>
+          <div><h3>LuigiFz</h3><span class="role">Desarrollo de la app</span></div>
+        </div>
+        <p>Diseño, código y publicación de Sound Stickers: editor, audio, vinculación y web.</p>
+        <div class="links">
+          <a href="https://github.com/LuigiFz"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.7 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>GitHub</a>
+          <a href="https://github.com/LuigiFz/wa-sound-stickers-android"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.7 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>Código de la app</a>
+        </div>
+      </article>
+      <article class="person" data-spotlight data-reveal>
+        <div class="person-top">
+          <span class="mono mono-code" aria-hidden="true">&lt;/&gt;</span>
+          <div><h3>Codex en Marcha</h3><span class="role">IA y open source en un minuto</span></div>
+        </div>
+        <p>Herramientas gratis y en español para crear con IA sin saber programar: diccionario de diseño, recursos y vídeos cortos.</p>
+        <div class="links">
+          <a href="https://codex-en-marcha-diccionario.vercel.app/"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg>Web</a>
+          <a href="https://www.tiktok.com/@codexenmarcha"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.6 2h-3.4v13.4a2.9 2.9 0 1 1-2.9-2.9c.3 0 .6 0 .9.1V9.1a6.3 6.3 0 1 0 5.4 6.3V8.6a8 8 0 0 0 4.4 1.3V6.5a4.6 4.6 0 0 1-4.4-4.5z"/></svg>TikTok</a>
+          <a href="https://www.instagram.com/codexenmarcha/"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".5" fill="currentColor"/></svg>Instagram</a>
+        </div>
+      </article>
+    </div>
+  </section>
+
   <div class="final" data-reveal>
     <h2>Haz que tus stickers hablen.</h2>
     <p class="sub">Gratis, de código abierto y sin nube.</p>
@@ -484,8 +539,8 @@
 
 <footer>
   <div class="wrap">
-    <span>Sound Stickers · Licencia PolyForm Noncommercial 1.0.0</span>
-    <span><a href="https://github.com/LuigiFz/wa-sound-stickers-android">GitHub</a> · <a href="https://github.com/LuigiFz/wa-sound-stickers-android/releases">Versiones</a> · Carrusel basado en <a href="https://github.com/thesysdev/openui">OpenUI</a></span>
+    <span>Sound Stickers · Hecho por LuigiFz y Codex en Marcha · Licencia PolyForm Noncommercial 1.0.0</span>
+    <span><a href="https://github.com/LuigiFz/wa-sound-stickers-android">GitHub</a> · <a href="https://github.com/LuigiFz/wa-sound-stickers-android/releases">Versiones</a> · <a href="https://codex-en-marcha-diccionario.vercel.app/">Codex en Marcha</a> · <a href="https://www.tiktok.com/@codexenmarcha">TikTok</a> · Carrusel basado en <a href="https://github.com/thesysdev/openui">OpenUI</a></span>
   </div>
 </footer>
 
