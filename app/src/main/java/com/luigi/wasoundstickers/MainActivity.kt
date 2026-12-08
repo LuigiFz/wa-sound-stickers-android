@@ -1653,13 +1653,7 @@ class MainActivity : AppCompatActivity() {
                             b.btnSendOpen.isEnabled = true
                             b.btnSendSelf.isEnabled = true
                             b.btnSendGroup.isEnabled = true
-                            val bar = Snackbar.make(
-                                b.root,
-                                "Sticker enviado. Aparecerá en tu WhatsApp.",
-                                Snackbar.LENGTH_LONG
-                            )
-                            bar.setAction("Abrir") { openWhatsApp() }
-                            bar.show()
+                            snack("Sticker enviado. Aparecerá en tu WhatsApp.", false, "Abrir") { openWhatsApp() }
                         }
                         "error" -> {
                             sending = false
@@ -2127,7 +2121,7 @@ class MainActivity : AppCompatActivity() {
         return String.format(Locale.getDefault(), "%d:%02d", total / 60, total % 60)
     }
 
-    private fun snack(message: String, error: Boolean) {
+    private fun snack(message: String, error: Boolean, actionLabel: String? = null, action: (() -> Unit)? = null) {
         val bar = Snackbar.make(b.root, message, Snackbar.LENGTH_LONG)
         // Toast en píldora de cristal, flotando sobre la barra inferior.
         val d = resources.displayMetrics.density
@@ -2136,7 +2130,13 @@ class MainActivity : AppCompatActivity() {
             setColor(getColor(if (error) R.color.danger else R.color.surface_3))
             setStroke((1 * d).toInt(), getColor(R.color.glass_stroke))
         }
+        // Material 3 tiñe el fondo con su color claro «inverse surface» y tapaba la píldora oscura.
+        bar.view.backgroundTintList = null
         bar.setTextColor(getColor(if (error) R.color.on_green else R.color.text))
+        if (actionLabel != null && action != null) {
+            bar.setAction(actionLabel) { action() }
+            bar.setActionTextColor(getColor(if (error) R.color.on_green else R.color.green_bright))
+        }
         bar.setTextMaxLines(3)
         (bar.view.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let {
             it.leftMargin = (20 * d).toInt(); it.rightMargin = (20 * d).toInt()
