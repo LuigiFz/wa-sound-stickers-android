@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Doctor: el veredicto en grande y en lenguaje normal; la lista técnica, plegada. -->
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@color/glass_strong">
@@ -8,82 +10,154 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="22dp">
+        android:paddingStart="22dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="22dp"
+        android:paddingBottom="22dp">
 
         <View
             android:layout_width="40dp"
             android:layout_height="4dp"
             android:layout_gravity="center_horizontal"
-            android:layout_marginBottom="18dp"
+            android:layout_marginBottom="20dp"
             android:background="@drawable/bg_pill" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Doctor de conexión"
-            android:textAppearance="@style/TextAppearance.App.Section" />
+            android:textAppearance="@style/TextAppearance.App.Eyebrow" />
 
-        <TextView
-            android:id="@+id/tvDoctorSummary"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="Comprobando…"
-            android:textAppearance="@style/TextAppearance.App.Body" />
-
-        <LinearLayout
-            android:id="@+id/doctorContainer"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:orientation="vertical" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="Un módulo marcado ✗ puede estar solo sin cargar aún: el envío los carga bajo demanda. Las AB props en ✗ se fuerzan localmente al enviar."
-            android:textAppearance="@style/TextAppearance.App.Subtitle" />
-
+        <!-- Veredicto -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_group"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="16dp">
+
+            <ImageView
+                android:id="@+id/ivDoctorIcon"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_circle"
+                android:importantForAccessibility="no"
+                android:padding="12dp"
+                android:src="@drawable/ic_info"
+                app:tint="@color/text_muted" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvDoctorTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Comprobando…"
+                    android:textAppearance="@style/TextAppearance.App.Section"
+                    android:textSize="17sp" />
+
+                <TextView
+                    android:id="@+id/tvDoctorSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="Mirando si WhatsApp Web está listo para enviar."
+                    android:textAppearance="@style/TextAppearance.App.Body" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
             android:orientation="horizontal">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnCopyLog"
                 style="@style/Widget.App.Button.Outlined"
                 android:layout_width="0dp"
-                android:layout_weight="1"
-                android:layout_height="54dp"
+                android:layout_height="52dp"
                 android:layout_marginEnd="8dp"
+                android:layout_weight="1"
                 android:text="Copiar log" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnRetryDoctor"
                 style="@style/Widget.App.Button"
                 android:layout_width="0dp"
+                android:layout_height="52dp"
                 android:layout_weight="1"
-                android:layout_height="54dp"
                 android:text="Reintentar" />
         </LinearLayout>
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnUnlinkDoctor"
-            style="@style/Widget.App.Button.Outlined"
+        <!-- Detalles técnicos (plegados) -->
+        <TextView
+            android:id="@+id/rowDoctorDetails"
             android:layout_width="match_parent"
             android:layout_height="48dp"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="10dp"
+            android:background="?attr/selectableItemBackground"
+            android:gravity="center_vertical"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="Detalles técnicos"
+            android:textColor="@color/text_muted"
+            android:textSize="14sp"
+            app:drawableEndCompat="@drawable/ic_arrow"
+            app:drawableTint="@color/text_muted" />
+
+        <LinearLayout
+            android:id="@+id/doctorDetails"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/doctorContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="○ = aún sin cargar: el envío lo carga o lo activa en el momento. No es un error."
+                android:textAppearance="@style/TextAppearance.App.Subtitle" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/btnUnlinkDoctor"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="10dp"
+            android:background="?attr/selectableItemBackground"
+            android:drawablePadding="12dp"
+            android:gravity="center_vertical"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
             android:text="Desvincular WhatsApp"
-            android:textColor="@color/danger" />
+            android:textColor="@color/danger"
+            android:textSize="15sp"
+            app:drawableStartCompat="@drawable/ic_link_off"
+            app:drawableTint="@color/danger" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnCloseDoctor"
             style="@style/Widget.App.Button.Outlined"
             android:layout_width="match_parent"
             android:layout_height="48dp"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="8dp"
             android:text="Cerrar" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

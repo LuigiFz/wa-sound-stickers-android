@@ -1629,13 +1629,26 @@ class MainActivity : AppCompatActivity() {
                 waLoggedIn = loggedIn
                 b.cardSenderHint.isVisible = !loggedIn && !(keyboardOpen && tabIndex == 1)
             }
+            // Sin pisar los mensajes de un envío en curso.
+            if (!sending) when {
+                loggedIn -> showSenderStatus("WhatsApp vinculado · listo para enviar", R.color.green_bright)
+                // La sesión puede tardar ~10 s en aparecer al abrir: no avisar antes de tiempo.
+                attempt >= 8 -> showSenderStatus("Sin vincular: pulsa «Usar código de teléfono»", R.color.amber)
+            }
             if (!loggedIn && attempt < WA_SESSION_CHECKS) view.postDelayed({ watchWaSession(view, attempt + 1) }, 2000)
         }
     }
 
-    private fun setSenderStatus(text: String, isError: Boolean) {
+    private fun setSenderStatus(text: String, isError: Boolean) =
+        showSenderStatus(text, if (isError) R.color.danger else R.color.text_muted)
+
+    private fun showSenderStatus(text: String, colorRes: Int) {
+        val color = getColor(colorRes)
         b.tvSenderStatus.text = text
-        b.tvSenderStatus.setTextColor(getColor(if (isError) R.color.danger else R.color.text_muted))
+        b.tvSenderStatus.setTextColor(color)
+        androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(
+            b.tvSenderStatus, android.content.res.ColorStateList.valueOf(color)
+        )
     }
 
     inner class WssBridge {
@@ -1716,7 +1729,7 @@ class MainActivity : AppCompatActivity() {
                 waReady = true
                 applyWaZoom()
                 hideSkeleton()
-                setSenderStatus("WhatsApp Web conectado", false)
+                setSenderStatus("Comprobando tu sesión…", false)
                 watchWaSession(view, 0)
                 if (pending != null && pendingConfig != null) {
                     view.postDelayed({ injectNow() }, 1800)
@@ -1980,29 +1993,46 @@ class MainActivity : AppCompatActivity() {
         val sheet = BottomSheetDialog(this)
         val view = layoutInflater.inflate(R.layout.sheet_doctor, null)
         sheet.setContentView(view)
+        val title = view.findViewById<TextView>(R.id.tvDoctorTitle)
         val summary = view.findViewById<TextView>(R.id.tvDoctorSummary)
+        val icon = view.findViewById<ImageView>(R.id.ivDoctorIcon)
         val container = view.findViewById<LinearLayout>(R.id.doctorContainer)
+        val details = view.findViewById<View>(R.id.doctorDetails)
+        view.findViewById<View>(R.id.rowDoctorDetails).setOnClickListener {
+            details.visibility = if (details.isVisible) View.GONE else View.VISIBLE
+        }
 
-        fun row(label: String, ok: Boolean, detail: String = "") {
+        /** El veredicto, en grande y en lenguaje normal. */
+        fun verdict(iconRes: Int, colorRes: Int, heading: String, text: String) {
+            icon.setImageResource(iconRes)
+            icon.imageTintList = android.content.res.ColorStateList.valueOf(getColor(colorRes))
+            title.text = heading
+            summary.text = text
+        }
+
+        /** ✓ listo · ○ aún sin cargar (normal: el envío lo resuelve) · ✗ problema real. */
+        fun row(label: String, ok: Boolean, detail: String = "", blocking: Boolean = false) {
             val tv = TextView(this)
-            tv.text = "${if (ok) "✓" else "✗"}  $label" + if (detail.isNotEmpty()) "  ·  $detail" else ""
-            tv.setTextColor(getColor(if (ok) R.color.green_bright else R.color.danger))
-            tv.textSize = 14f
-            tv.setPadding(0, 10, 0, 10)
+            val mark = when { ok -> "✓"; blocking -> "✗"; else -> "○" }
+            tv.text = "$mark  $label" + if (detail.isNotEmpty()) "  ·  $detail" else ""
+            tv.setTextColor(getColor(when { ok -> R.color.green_bright; blocking -> R.color.danger; else -> R.color.text_muted }))
+            tv.textSize = 13f
+            tv.setPadding(0, 8, 0, 8)
             container.addView(tv)
         }
 
         // Al abrir en frío WhatsApp Web aún está cargando: reintentar solos antes de dar veredicto.
         val retryMs = 2000L
         val maxLoadAttempts = 15   // ~30 s esperando window.require
-        val maxSessionAttempts = 3 // ~6 s extra por si la sesión tarda en aparecer
+        // Al reabrir la app la sesión tarda ~10 s en aparecer: antes de eso no se puede decir «falta vincular».
+        val maxSessionAttempts = 10 // ~20 s extra
         var generation = 0
         sheet.setOnDismissListener { generation++ }
 
         fun run(attempt: Int = 0, myGeneration: Int = ++generation) {
             if (myGeneration != generation || !sheet.isShowing && attempt > 0) return
             if (attempt == 0) {
-                summary.text = "Comprobando…"
+                verdict(R.drawable.ic_info, R.color.text_muted, "Comprobando…", "Mirando si WhatsApp Web está listo para enviar.")
                 container.removeAllViews()
             }
             ensureWhatsAppLoaded()
@@ -2018,37 +2048,35 @@ class MainActivity : AppCompatActivity() {
                 val stillLoading = !requireReady && attempt < maxLoadAttempts
                 val sessionPending = requireReady && !loggedIn && attempt < maxSessionAttempts
                 if (stillLoading || sessionPending) {
-                    summary.text = "Cargando WhatsApp Web… (${(attempt + 1) * retryMs / 1000} s)"
+                    summary.text = (if (stillLoading) "Cargando WhatsApp Web…" else "Comprobando tu sesión…") +
+                        " (${(attempt + 1) * retryMs / 1000} s)"
                     b.waWebView.postDelayed({ run(attempt + 1, myGeneration) }, retryMs)
                     return@evaluateJavascript
                 }
                 container.removeAllViews()
                 if (!requireReady) {
-                    summary.text = "WhatsApp Web no termina de cargar. Revisa tu conexión y pulsa Reintentar."
-                    row("WhatsApp Web cargado", false, "sin window.require")
+                    verdict(R.drawable.ic_close, R.color.danger, "WhatsApp Web no carga",
+                        "Revisa tu conexión a internet y pulsa Reintentar.")
+                    row("WhatsApp Web cargado", false, "sin window.require", blocking = true)
                     return@evaluateJavascript
                 }
-                row("Sesión iniciada", loggedIn, if (loggedIn) "" else "vincula WhatsApp Web")
+                row("Sesión iniciada", loggedIn, if (loggedIn) "" else "vincula WhatsApp Web", blocking = true)
                 row("Motor de módulos (require)", true)
 
                 val modules = json.optJSONObject("modules") ?: JSONObject()
-                var modOk = 0
-                val modKeys = modules.keys().asSequence().toList()
-                for (name in modKeys) {
-                    val present = modules.optBoolean(name)
-                    if (present) modOk++
-                    row(name, present)
-                }
+                for (name in modules.keys()) row(name, modules.optBoolean(name), if (modules.optBoolean(name)) "" else "se carga al enviar")
 
                 val props = json.optJSONObject("abProps") ?: JSONObject()
                 for (name in props.keys()) {
-                    row(name, props.optBoolean(name), if (props.optBoolean(name)) "activa" else "se fuerza al enviar")
+                    row(name, props.optBoolean(name), if (props.optBoolean(name)) "activa" else "se activa al enviar")
                 }
 
-                summary.text = when {
-                    !loggedIn -> "Sin sesión: vincula WhatsApp Web para poder enviar."
-                    modOk >= 1 -> "Conexión lista. $modOk/${modKeys.size} módulos cargados."
-                    else -> "Sesión activa, módulos sin cargar aún (se cargan al enviar)."
+                if (loggedIn) {
+                    verdict(R.drawable.ic_check, R.color.green_bright, "Todo listo para enviar",
+                        "Tu WhatsApp está vinculado y la app encuentra lo que necesita.")
+                } else {
+                    verdict(R.drawable.ic_link, R.color.amber, "Falta vincular WhatsApp",
+                        "Vincúlalo una vez desde Información → Vincular, o en la pestaña WhatsApp.")
                 }
             }
         }

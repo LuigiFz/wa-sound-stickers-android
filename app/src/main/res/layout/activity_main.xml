@@ -1108,11 +1108,30 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
+            <!-- Estado de la sesión y del envío, arriba y con punto de color. -->
+            <TextView
+                android:id="@+id/tvSenderStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_pill"
+                android:drawablePadding="8dp"
+                android:gravity="center_vertical"
+                android:paddingStart="12dp"
+                android:paddingTop="7dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="7dp"
+                android:text="Cargando WhatsApp Web…"
+                android:textColor="@color/text_muted"
+                android:textSize="13sp"
+                app:drawableStartCompat="@drawable/dot"
+                app:drawableTint="@color/text_muted" />
+
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="10dp"
                 app:cardCornerRadius="28dp"
                 app:cardBackgroundColor="@color/glass">
 
@@ -1189,18 +1208,6 @@
                 android:textColor="@color/text_muted"
                 android:textSize="13sp" />
 
-            <TextView
-                android:id="@+id/tvSenderStatus"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:paddingTop="6dp"
-                android:paddingBottom="6dp"
-                android:background="@drawable/bg_pill"
-                android:text="Sin conexión"
-                android:textAppearance="@style/TextAppearance.App.Mono" />
         </LinearLayout>
 
         <!-- Busy overlay -->
