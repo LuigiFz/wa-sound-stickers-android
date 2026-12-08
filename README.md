@@ -21,6 +21,14 @@ sin servidores, sin cuentas y sin telemetría.
 > cuenta**. Úsala con moderación. Proyecto personal y no comercial.
 
 <p align="center">
+  <a href="https://sound-stickers.vercel.app/assets/anuncio.mp4">
+    <img src="docs/screenshots/anuncio.webp" width="280" alt="Anuncio de Sound Stickers (fragmento animado)">
+  </a>
+  <br>
+  <sub>▶ <a href="https://sound-stickers.vercel.app/assets/anuncio.mp4">Ver el anuncio completo con sonido</a> (45 s)</sub>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/editor.png" width="280" alt="Editor: vista previa con encuadre y línea de tiempo">
   &nbsp;&nbsp;
   <img src="docs/screenshots/resultado.png" width="280" alt="Sticker terminado, listo para enviar">
