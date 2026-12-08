@@ -14,6 +14,7 @@ import java.nio.ByteOrder
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * Audio nativo: decodifica cualquier pista con MediaExtractor/MediaCodec,
@@ -71,6 +72,32 @@ object AudioPipeline {
         }
         DebugLog.d("audio: AAC ${m4a.size}B")
         return Encoded(m4a, "audio/mp4", seconds, aacBitrate, "m4a")
+    }
+
+    /**
+     * Onda para la línea de tiempo: volumen (0..1) de [bars] tramos iguales de los primeros
+     * [durationMs]. Null si el archivo no tiene audio o no se puede decodificar.
+     */
+    fun peaks(context: Context, uri: Uri, durationMs: Long, bars: Int): FloatArray? =
+        // shortcut: decodifica todo a 48 kHz en memoria (~25 MB para 60 s); acumular por tramos si da OOM.
+        runCatching { binPeaks(decodeMono48k(context, uri, 0, durationMs), bars) }
+            .onFailure { DebugLog.e("audio: sin onda", it) }
+            .getOrNull()
+
+    /** RMS de cada tramo, normalizado para que el más alto valga 1. */
+    internal fun binPeaks(pcm: FloatArray, bars: Int): FloatArray {
+        val out = FloatArray(bars)
+        if (pcm.isEmpty()) return out
+        for (b in 0 until bars) {
+            val from = (b.toLong() * pcm.size / bars).toInt()
+            val to = max(from + 1, ((b + 1).toLong() * pcm.size / bars).toInt())
+            var sum = 0.0
+            for (i in from until to) sum += pcm[i] * pcm[i]
+            out[b] = sqrt(sum / (to - from)).toFloat()
+        }
+        val top = out.max()
+        if (top > 0f) for (b in out.indices) out[b] /= top
+        return out
     }
 
     private fun bitrateFor(durationMs: Long): Int {

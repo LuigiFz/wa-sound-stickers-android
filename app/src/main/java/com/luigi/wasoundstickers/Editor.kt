@@ -31,6 +31,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.isActive
@@ -331,6 +332,7 @@ class FilmstripView @JvmOverloads constructor(context: Context, attrs: Attribute
     var onDragFinished: (() -> Unit)? = null
 
     private var thumbs: Array<Bitmap?> = emptyArray()
+    private var wave: FloatArray? = null
     private var startFrac = 0f
     private var endFrac = 1f
     private var playhead = -1f
@@ -361,6 +363,11 @@ class FilmstripView @JvmOverloads constructor(context: Context, attrs: Attribute
         strokeWidth = 2.5f * density
         strokeCap = Paint.Cap.ROUND
     }
+    private val waveBandPaint = Paint().apply { color = Color.argb(110, 0, 0, 0) }
+    private val wavePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        strokeWidth = 2f * density
+        strokeCap = Paint.Cap.ROUND
+    }
     private val clip = Path()
     private val src = Rect()
     private val dst = RectF()
@@ -376,6 +383,12 @@ class FilmstripView @JvmOverloads constructor(context: Context, attrs: Attribute
             thumbs[index] = bitmap
             invalidate()
         }
+    }
+
+    /** Volumen (0..1) a lo largo de toda la línea de tiempo, o null para no dibujar onda. */
+    fun setWave(peaks: FloatArray?) {
+        wave = peaks
+        invalidate()
     }
 
     fun setRange(start: Float, end: Float) {
@@ -422,6 +435,7 @@ class FilmstripView @JvmOverloads constructor(context: Context, attrs: Attribute
                 canvas.drawBitmap(thumb, src, dst, bitmapPaint)
             }
         }
+        drawWave(canvas, left, span)
         val sx = left + startFrac * span
         val ex = left + endFrac * span
         canvas.drawRect(left, 0f, sx, height.toFloat(), dimPaint)
@@ -441,6 +455,28 @@ class FilmstripView @JvmOverloads constructor(context: Context, attrs: Attribute
         if (playhead in 0f..1f) {
             val px = left + playhead * span
             canvas.drawLine(px, -2f, px, height + 2f, playheadPaint)
+        }
+    }
+
+    /**
+     * Sin miniaturas (imagen/sticker) la onda es la protagonista: centrada y verde.
+     * Con miniaturas va abajo, en blanco sobre una franja oscura para que se lea encima del vídeo.
+     */
+    private fun drawWave(canvas: Canvas, left: Float, span: Float) {
+        val peaks = wave ?: return
+        if (peaks.isEmpty()) return
+        val h = height.toFloat()
+        val alone = thumbs.isEmpty()
+        val maxBar = if (alone) h * 0.8f else h * 0.36f
+        val baseY = if (alone) h / 2f else h - 4f * density
+        if (!alone) canvas.drawRect(left, h - maxBar - 8f * density, left + span, h, waveBandPaint)
+        wavePaint.color = if (alone) accent else Color.argb(215, 255, 255, 255)
+        val step = span / peaks.size
+        for ((i, v) in peaks.withIndex()) {
+            val x = left + (i + 0.5f) * step
+            val bar = max(2f * density, v * maxBar)
+            if (alone) canvas.drawLine(x, baseY - bar / 2f, x, baseY + bar / 2f, wavePaint)
+            else canvas.drawLine(x, baseY, x, baseY - bar, wavePaint)
         }
     }
 
@@ -519,12 +555,14 @@ class EditorController(
         const val THUMB_SIDE = 200
         const val STATIC_SIDE = 720
         const val TICK_MS = 33L
+        const val WAVE_BARS = 80
     }
 
     private val executor = Executors.newSingleThreadExecutor()
     private val worker = executor.asCoroutineDispatcher()
     @Volatile private var source: FrameSource? = null
     private var loadJob: Job? = null
+    private var waveJob: Job? = null
     private val handler = Handler(Looper.getMainLooper())
 
     private var uri: Uri? = null
@@ -630,6 +668,7 @@ class EditorController(
         texture.visibility = if (kind == StickerEngine.Kind.VIDEO) View.VISIBLE else View.GONE
         // Imagen y sticker: la tira (sin miniaturas) elige el tramo del audio.
         strip.reset(if (kind.audioTimeline) 0 else THUMBS)
+        loadWave()
         updateInfo()
 
         if (kind == StickerEngine.Kind.VIDEO) prepareVideo(uri)
@@ -674,7 +713,29 @@ class EditorController(
         val wasPlaying = playing
         pause()
         prepareAudio()
+        loadWave()
         if (wasPlaying) play()
+    }
+
+    /**
+     * Onda del audio que cae sobre la línea de tiempo: el del propio vídeo, o el audio aparte de
+     * una imagen/sticker. El audio aparte de un vídeo o GIF empieza siempre en 0, no sigue el
+     * tramo, así que ahí no se dibuja.
+     */
+    private fun loadWave() {
+        waveJob?.cancel()
+        strip.setWave(null)
+        val waveUri = when {
+            kind == StickerEngine.Kind.VIDEO && audioUri == null -> uri
+            kind.audioTimeline -> audioUri
+            else -> null
+        } ?: return
+        val timeline = durationMs.takeIf { it > 0 } ?: return
+        // Fuera del hilo de las miniaturas para no retrasarlas.
+        waveJob = scope.launch {
+            val peaks = withContext(Dispatchers.Default) { AudioPipeline.peaks(context, waveUri, timeline, WAVE_BARS) }
+            strip.setWave(peaks)
+        }
     }
 
     fun setSync(ms: Long) {
@@ -723,6 +784,7 @@ class EditorController(
     fun release() {
         stopPlayers()
         loadJob?.cancel()
+        waveJob?.cancel()
         surface?.release()
         surface = null
         executor.execute { source?.close(); source = null }
