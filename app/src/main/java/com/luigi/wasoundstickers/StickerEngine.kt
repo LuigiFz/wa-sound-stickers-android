@@ -21,6 +21,7 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -289,6 +290,8 @@ object StickerEngine {
                             true
                         }
                         DebugLog.d("decoder nativo: $nativeFrames cuadros")
+                    } catch (e: CancellationException) {
+                        throw e // el usuario canceló: no probar con otro decoder
                     } catch (e: Exception) {
                         DebugLog.e("decoder nativo falló; usando MediaMetadataRetriever", e)
                         frames.clear()
@@ -330,6 +333,8 @@ object StickerEngine {
                         } else {
                             DebugLog.d("decoder secuencial incompleto ($produced/$count); usando retriever")
                         }
+                    } catch (e: CancellationException) {
+                        throw e // el usuario canceló: no probar con el retriever
                     } catch (e: Exception) {
                         DebugLog.e("decoder secuencial falló; usando MediaMetadataRetriever", e)
                     }

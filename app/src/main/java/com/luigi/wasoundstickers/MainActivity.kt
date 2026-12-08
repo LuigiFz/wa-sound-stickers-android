@@ -66,6 +66,9 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
 import com.luigi.wasoundstickers.databinding.ActivityMainBinding
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -955,6 +958,11 @@ class MainActivity : AppCompatActivity() {
         b.btnDoctor.setOnClickListener { showDoctorSheet() }
         b.btnCreate.setOnClickListener { if (inResult) showEditor() else createSticker() }
         b.btnCreateSend.setOnClickListener { createSticker(autoSend = true) }
+        b.btnCancelCreate.setOnClickListener {
+            b.btnCancelCreate.isEnabled = false
+            b.tvBusy.text = "Cancelando…"
+            createJob?.cancel()
+        }
         b.sliderSync.addOnChangeListener { _, value, _ ->
             b.tvSyncValue.text = "${value.toInt()} ms"
             editor.setSync(value.toLong())
@@ -1019,9 +1027,10 @@ class MainActivity : AppCompatActivity() {
                 "audio=$audioUri side=$side fps=$fps"
         )
 
-        lifecycleScope.launch {
+        createJob = lifecycleScope.launch {
             try {
                 val created = withContext(Dispatchers.Default) {
+                    val job = coroutineContext[Job]
                     StickerEngine.create(
                         context = this@MainActivity,
                         visualUri = uri,
@@ -1039,7 +1048,9 @@ class MainActivity : AppCompatActivity() {
                         syncMs = syncMs,
                         crop = crop
                     ) { fraction, label ->
-                        runOnUiThread { updateProgress(fraction, label) }
+                        // El motor no es suspendible: cada aviso de progreso es el punto donde se para al cancelar.
+                        job?.ensureActive()
+                        runOnUiThread { if (job?.isActive != false) updateProgress(fraction, label) }
                     }
                 }
                 setBusy(false, "")
@@ -1048,6 +1059,11 @@ class MainActivity : AppCompatActivity() {
                 if (autoSend) {
                     if (quickGroup.isEmpty()) askGroupAndSend() else sendTo("grupo", quickGroup)
                 }
+            } catch (e: CancellationException) {
+                DebugLog.d("createSticker cancelado")
+                setBusy(false, "")
+                snack("Creación cancelada", false)
+                throw e
             } catch (e: Exception) {
                 DebugLog.e("createSticker falló", e)
                 setBusy(false, "")
@@ -1057,6 +1073,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var beam: BorderBeamDrawable? = null
+    private var createJob: Job? = null
 
     private fun setBusy(busy: Boolean, label: String) {
         // Sigue verde (no «deshabilitado» gris): no se puede pulsar y una luz recorre su borde.
@@ -1074,6 +1091,7 @@ class MainActivity : AppCompatActivity() {
             if (!inResult) b.btnCreate.text = "Crear sticker"
         }
         b.tvBusy.text = label
+        b.btnCancelCreate.isEnabled = busy
         b.busyOverlay.animate().cancel()
         if (busy) {
             b.busyOverlay.visibility = View.VISIBLE
