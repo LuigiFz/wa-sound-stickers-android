@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sound Stickers · Crear sticker con sonido</title>
+<link rel="icon" href="icons/icon-32.png">
+<link rel="stylesheet" href="creator.css">
+</head>
+<body>
+<div class="atmosphere" aria-hidden="true"></div>
+
+<header class="top">
+  <div class="brand"><img src="icons/icon-48.png" alt="" width="30" height="30">Sound Stickers</div>
+  <span class="tag">Ordenador</span>
+</header>
+
+<main class="layout">
+  <section class="panel" aria-labelledby="t-fuente">
+    <h1 id="t-fuente">Crea un sticker con sonido</h1>
+    <p class="muted">Todo se procesa en tu navegador: nada se sube a ningún servidor.</p>
+
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="video/*,image/gif,image/webp,image/png,image/jpeg" hidden>
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m10 9 5 3-5 3z"/></svg>
+      <strong id="dropTitle">Elige o suelta un vídeo, GIF, imagen o sticker</strong>
+      <span class="muted small">MP4 · WebM · GIF · PNG · JPG · WebP</span>
+    </label>
+
+    <div id="editor" hidden>
+      <div class="preview" id="preview"></div>
+
+      <div class="row">
+        <label class="field grow">Inicio <output id="startOut">0,0 s</output>
+          <input type="range" id="start" min="0" max="0" step="0.1" value="0"></label>
+        <label class="field grow">Duración <output id="durOut">3,0 s</output>
+          <input type="range" id="duration" min="0.5" max="10" step="0.1" value="3"></label>
+      </div>
+
+      <div class="field">Audio
+        <div class="audio-pick">
+          <span id="audioName" class="muted">Audio del propio vídeo</span>
+          <label class="btn btn-ghost btn-sm">Elegir audio<input type="file" id="audioFile" accept="audio/*,video/*" hidden></label>
+          <button type="button" class="btn btn-ghost btn-sm" id="audioClear" hidden>Quitar</button>
+        </div>
+      </div>
+
+      <label class="field">Sincronía A/V <output id="syncOut">0 ms</output>
+        <input type="range" id="sync" min="-200" max="200" step="10" value="0"></label>
+
+      <div class="row" id="formatRow">
+        <div class="field">Encuadre
+          <div class="seg" role="radiogroup" aria-label="Encuadre">
+            <label><input type="radio" name="mode" value="square" checked><span>Cuadrado</span></label>
+            <label><input type="radio" name="mode" value="fit"><span>Completo</span></label>
+          </div>
+        </div>
+        <div class="field">Tamaño
+          <div class="seg" role="radiogroup" aria-label="Tamaño">
+            <label><input type="radio" name="side" value="512" checked><span>512</span></label>
+            <label><input type="radio" name="side" value="384"><span>384</span></label>
+            <label><input type="radio" name="side" value="256"><span>256</span></label>
+          </div>
+        </div>
+        <div class="field">FPS
+          <div class="seg" role="radiogroup" aria-label="Cuadros por segundo">
+            <label><input type="radio" name="fps" value="30"><span>30</span></label>
+            <label><input type="radio" name="fps" value="20"><span>20</span></label>
+            <label><input type="radio" name="fps" value="12" checked><span>12</span></label>
+            <label><input type="radio" name="fps" value="8"><span>8</span></label>
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <label class="field grow">Pack<input type="text" id="pack" maxlength="128" placeholder="Sound Stickers"></label>
+        <label class="field grow">Autor<input type="text" id="author" maxlength="128" placeholder="Tu nombre"></label>
+      </div>
+
+      <button type="button" class="btn btn-primary btn-wide" id="create">Crear sticker</button>
+      <div class="progress" id="progress" hidden><div class="bar" id="bar"></div></div>
+      <p class="status" id="createStatus" role="status"></p>
+    </div>
+  </section>
+
+  <section class="panel result" id="result" aria-labelledby="t-result" hidden>
+    <div class="result-head"><h2 id="t-result">Sticker listo</h2><span class="tag">1 MB máx.</span></div>
+    <div class="sticker-stage" id="stickerStage"></div>
+    <audio id="stickerAudio" controls></audio>
+    <p class="muted small" id="info"></p>
+
+    <div class="field">Enviar a
+      <div class="seg" role="radiogroup" aria-label="Destino">
+        <label><input type="radio" name="dest" value="abierto" checked><span>Chat abierto</span></label>
+        <label><input type="radio" name="dest" value="yo"><span>A mí</span></label>
+        <label><input type="radio" name="dest" value="grupo"><span>Grupo</span></label>
+      </div>
+    </div>
+    <label class="field" id="groupField" hidden>Nombre del grupo<input type="text" id="group" maxlength="100"></label>
+
+    <button type="button" class="btn btn-primary btn-wide" id="send">Enviar con WhatsApp Web</button>
+    <p class="status" id="sendStatus" role="status"></p>
+    <div class="row downloads">
+      <a class="btn btn-ghost btn-sm" id="dlWebp" download="sticker.webp">Descargar WebP</a>
+      <a class="btn btn-ghost btn-sm" id="dlAudio" download="sticker.ogg">Descargar audio</a>
+    </div>
+    <p class="muted small">Se envía con tu propia sesión de WhatsApp Web (se abre en otra pestaña si hace falta). App no oficial: úsala con moderación.</p>
+  </section>
+</main>
+
+<script type="module" src="creator.js"></script>
+</body>
+</html>
