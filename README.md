@@ -46,6 +46,19 @@ sin servidores, sin cuentas y sin telemetría.
 3. Requiere **Android 10 o superior**. Las versiones anteriores están en
    [Releases](https://github.com/LuigiFz/wa-sound-stickers-android/releases).
 
+### En el ordenador (beta, también si tienes iPhone)
+
+Extensión para Chrome y Edge en `desktop/sound-stickers`: crea el sticker en el navegador
+(WebCodecs, sin subir nada) y lo envía con tu WhatsApp Web usando el mismo `sender.js` que la app.
+
+1. Descarga **[sound-stickers-extension.zip](https://sound-stickers.vercel.app/assets/sound-stickers-extension.zip)** y descomprímelo.
+2. Abre `chrome://extensions` (o `edge://extensions`) y activa el **Modo de desarrollador**.
+3. **Cargar descomprimida** → elige la carpeta `sound-stickers`.
+4. Pulsa el icono de Sound Stickers, crea el sticker y envíalo.
+
+Para desarrollar: `node desktop/build.mjs` copia `sender.js` de la app y genera el zip en `docs/assets/`;
+`node --test desktop/test/*.test.mjs` prueba los muxers WebP/Ogg y el EXIF.
+
 ## Uso
 
 1. Abre la app y acepta el aviso.
