@@ -7,7 +7,7 @@
 
 - **Vincular funciona en cualquier idioma:** con el móvil en portugués (Brasil, Portugal) y otros idiomas, la vinculación por número fallaba con el error `no-input`. Ahora encuentra el campo y los botones de WhatsApp Web en cualquier idioma.
 - **Selector de país:** al vincular eliges tu país (bandera y prefijo) y escribes solo tu número. También puedes escribir el prefijo («+55») o el nombre del país («bra») para buscarlo.
-- **Web del proyecto:** https://luigifz.github.io/wa-sound-stickers-android/
+- **Web del proyecto:** https://sound-stickers.vercel.app/
 
 ## Instalación y actualización
 

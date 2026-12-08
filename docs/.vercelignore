@@ -1,0 +1,5 @@
+# Solo la web: el resto de docs/ (notas, documentos locales) no se publica en Vercel.
+/*
+!index.html
+!sitemap.xml
+!assets
