@@ -1,9 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Introducción y vinculación: mismo fondo de aurora y cristal que el resto de la app. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg"
+    android:background="@color/bg">
+
+    <com.luigi.wasoundstickers.AuroraView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+<ScrollView
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
     android:fillViewport="true">
 
     <LinearLayout
@@ -15,12 +24,40 @@
         android:paddingTop="56dp"
         android:paddingBottom="32dp">
 
-        <TextView
-            android:id="@+id/tvObStep"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Paso 1 de 3"
-            android:textAppearance="@style/TextAppearance.App.Eyebrow" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <View
+                android:id="@+id/obBar1"
+                android:layout_width="28dp"
+                android:layout_height="4dp"
+                android:background="@drawable/bg_step_bar" />
+
+            <View
+                android:id="@+id/obBar2"
+                android:layout_width="28dp"
+                android:layout_height="4dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_step_bar" />
+
+            <View
+                android:id="@+id/obBar3"
+                android:layout_width="28dp"
+                android:layout_height="4dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_step_bar" />
+
+            <TextView
+                android:id="@+id/tvObStep"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:text="Paso 1 de 3"
+                android:textAppearance="@style/TextAppearance.App.Eyebrow" />
+        </LinearLayout>
 
         <!-- Paso 1: bienvenida -->
         <LinearLayout
@@ -57,17 +94,32 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="22dp"
-                android:background="@drawable/bg_rounded"
+                android:background="@drawable/bg_warning"
                 android:orientation="vertical"
                 android:padding="16dp">
 
-                <TextView
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="⚠ Antes de empezar"
-                    android:textColor="@color/amber"
-                    android:textSize="15sp"
-                    android:fontFamily="sans-serif-medium" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_warning"
+                        app:tint="@color/amber" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="Antes de empezar"
+                        android:textColor="@color/amber"
+                        android:textSize="15sp"
+                        android:fontFamily="sans-serif-medium" />
+                </LinearLayout>
 
                 <TextView
                     android:layout_width="match_parent"
@@ -216,7 +268,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
-                android:background="@drawable/bg_rounded"
+                android:background="@drawable/bg_group"
                 android:orientation="vertical"
                 android:padding="18dp"
                 android:visibility="gone">
@@ -237,7 +289,17 @@
                     android:textColor="@color/green_bright"
                     android:textSize="34sp"
                     android:textStyle="bold"
-                    android:fontFamily="monospace" />
+                    android:fontFamily="monospace"
+                    android:visibility="gone" />
+
+                <!-- Una casilla por carácter; las rellena OnboardingController.showCode. -->
+                <LinearLayout
+                    android:id="@+id/obCodeCells"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:gravity="center"
+                    android:orientation="horizontal" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -277,12 +339,88 @@
                     android:textSize="14sp"
                     android:fontFamily="sans-serif-medium" />
 
+
                 <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="Cómo introducirlo"
+                    android:textAppearance="@style/TextAppearance.App.Eyebrow" />
+
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="Toca la notificación de WhatsApp si te llega. Si no: Ajustes → Dispositivos vinculados → Vincular un dispositivo → Vincular con el número de teléfono, e introduce el código."
-                    android:textAppearance="@style/TextAppearance.App.Subtitle" />
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:background="@drawable/bg_step_num"
+                        android:gravity="center"
+                        android:text="1"
+                        android:textColor="@color/green_bright"
+                        android:textSize="12sp"
+                        android:fontFamily="sans-serif-medium" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:text="Toca la notificación de WhatsApp si te llega. Si no, sigue:"
+                        android:textAppearance="@style/TextAppearance.App.Body" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:background="@drawable/bg_step_num"
+                        android:gravity="center"
+                        android:text="2"
+                        android:textColor="@color/green_bright"
+                        android:textSize="12sp"
+                        android:fontFamily="sans-serif-medium" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:text="En WhatsApp: Ajustes → Dispositivos vinculados → Vincular un dispositivo."
+                        android:textAppearance="@style/TextAppearance.App.Body" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:background="@drawable/bg_step_num"
+                        android:gravity="center"
+                        android:text="3"
+                        android:textColor="@color/green_bright"
+                        android:textSize="12sp"
+                        android:fontFamily="sans-serif-medium" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:text="Pulsa «Vincular con el número de teléfono» y escribe el código."
+                        android:textAppearance="@style/TextAppearance.App.Body" />
+                </LinearLayout>
             </LinearLayout>
 
             <TextView
@@ -311,20 +449,23 @@
                 android:visibility="gone" />
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnObManual"
-                style="@style/Widget.App.Button.Outlined"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginTop="18dp"
-                android:text="Prefiero hacerlo a mano" />
-
-            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnObLinkSkip"
                 style="@style/Widget.App.Button.Outlined"
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="18dp"
                 android:text="Ahora no" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnObManual"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="4dp"
+                android:text="Prefiero vincular a mano en WhatsApp Web"
+                android:textColor="@color/text_muted"
+                android:textSize="13sp" />
         </LinearLayout>
 
         <!-- Paso 3: primer sticker -->
@@ -367,3 +508,4 @@
         </LinearLayout>
     </LinearLayout>
 </ScrollView>
+</FrameLayout>

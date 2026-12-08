@@ -5,14 +5,18 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.telephony.TelephonyManager
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.ArrayAdapter
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentDialog
 import androidx.activity.OnBackPressedCallback
@@ -146,6 +150,10 @@ class OnboardingController(
     private fun goTo(index: Int) {
         step = index
         root.findViewById<TextView>(R.id.tvObStep).text = "Paso ${index + 1} de 3"
+        listOf(R.id.obBar1, R.id.obBar2, R.id.obBar3).forEachIndexed { i, id ->
+            val color = activity.getColor(if (i <= index) R.color.green_bright else R.color.stroke)
+            root.findViewById<View>(id).backgroundTintList = ColorStateList.valueOf(color)
+        }
         root.findViewById<View>(R.id.obWelcome).visibility = if (index == 0) View.VISIBLE else View.GONE
         root.findViewById<View>(R.id.obLink).visibility = if (index == 1) View.VISIBLE else View.GONE
         root.findViewById<View>(R.id.obFirst).visibility = if (index == 2) View.VISIBLE else View.GONE
@@ -343,12 +351,42 @@ class OnboardingController(
         val box = root.findViewById<View>(R.id.obCodeBox)
         val tv = root.findViewById<TextView>(R.id.tvObCode)
         val pretty = if (code.length == 8) code.substring(0, 4) + "-" + code.substring(4) else code
-        if (tv.text.toString() != pretty) tv.text = pretty
+        if (tv.text.toString() != pretty) {
+            tv.text = pretty
+            showCodeCells(pretty)
+        }
         box.visibility = View.VISIBLE
         root.findViewById<TextView>(R.id.tvObCodeTarget).text =
             "Introdúcelo en el WhatsApp del número $typedNumber. Si tienes dos WhatsApp, en ese, no en el otro."
         root.findViewById<View>(R.id.btnObRestart).visibility = View.VISIBLE
         status("Esperando a que lo introduzcas en WhatsApp…")
+    }
+
+    /** El código en casillas, como lo pide WhatsApp («A1B2-C3D4»); por peso, para que quepa en cualquier ancho. */
+    private fun showCodeCells(pretty: String) {
+        val cells = root.findViewById<LinearLayout>(R.id.obCodeCells)
+        cells.removeAllViews()
+        cells.contentDescription = "Código ${pretty.replace("-", " ")}"
+        val density = activity.resources.displayMetrics.density
+        for (ch in pretty) {
+            val cell = TextView(activity).apply {
+                text = ch.toString()
+                gravity = Gravity.CENTER
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                setTextColor(activity.getColor(if (ch == '-') R.color.text_muted else R.color.green_bright))
+                textSize = 22f
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                if (ch != '-') setBackgroundResource(R.drawable.bg_code_cell)
+            }
+            val params = if (ch == '-') {
+                LinearLayout.LayoutParams((14 * density).toInt(), (48 * density).toInt())
+            } else {
+                LinearLayout.LayoutParams(0, (48 * density).toInt(), 1f).apply {
+                    marginStart = (2 * density).toInt(); marginEnd = (2 * density).toInt()
+                }
+            }
+            cells.addView(cell, params)
+        }
     }
 
     private fun onLinked() {

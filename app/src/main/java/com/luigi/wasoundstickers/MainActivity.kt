@@ -1865,8 +1865,13 @@ class MainActivity : AppCompatActivity() {
         val updates = view.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.swUpdates)
         updates.isChecked = UpdateChecker.isEnabled(this)
         updates.setOnCheckedChangeListener { _, on -> UpdateChecker.setEnabled(this, on) }
+        val tech = view.findViewById<View>(R.id.tvTech)
+        val techRow = view.findViewById<TextView>(R.id.rowTech)
+        techRow.setOnClickListener {
+            tech.visibility = if (tech.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
         val versionLabel = view.findViewById<TextView>(R.id.tvVersion)
-        versionLabel.text = "Versión instalada: $installedVersion"
+        versionLabel.text = "Versión $installedVersion"
         val checkButton = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnCheckUpdates)
         checkButton.setOnClickListener {
             checkButton.isEnabled = false

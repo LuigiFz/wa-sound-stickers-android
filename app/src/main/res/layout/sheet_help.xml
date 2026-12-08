@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Información: tres pasos visuales, el aviso, y aparte los ajustes (WhatsApp y app). -->
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@color/glass_strong">
@@ -8,112 +10,333 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="22dp">
+        android:paddingStart="22dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="22dp"
+        android:paddingBottom="22dp">
 
         <View
             android:layout_width="40dp"
             android:layout_height="4dp"
             android:layout_gravity="center_horizontal"
-            android:layout_marginBottom="18dp"
+            android:layout_marginBottom="20dp"
             android:background="@drawable/bg_pill" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Cómo funciona"
-            android:textAppearance="@style/TextAppearance.App.Section" />
+            android:textAppearance="@style/TextAppearance.App.Eyebrow" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="Un sticker con sonido son dos archivos dentro del mismo mensaje: un WebP animado y un audio Ogg/Opus. El WebP guarda en su EXIF el SHA-256 del audio. WhatsApp Web los sube juntos y los envuelve en audioStickerMessage."
-            android:textAppearance="@style/TextAppearance.App.Body" />
+            android:layout_marginTop="6dp"
+            android:text="Tres pasos y tu sticker suena"
+            android:textAppearance="@style/TextAppearance.App.Title"
+            android:textSize="24sp" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="Pasos"
-            android:textAppearance="@style/TextAppearance.App.Section" />
-
-        <TextView
+        <!-- Paso 1 -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="1. Elige un vídeo, GIF o imagen.\n2. Recorta el tramo y ajusta tamaño y FPS.\n3. Crea el sticker: se codifica en tu teléfono, sin subir nada.\n4. Abre la pestaña WhatsApp y vincula la sesión con «Iniciar sesión con número de teléfono» (el QR necesita otro dispositivo).\n5. Abre un chat y pulsa «Enviar al chat».\n6. El sticker aparece en tu cuenta; desde la app de WhatsApp puedes reenviarlo con audio.\n\n«Compartir sin sonido» envía solo el WebP al selector de Android."
-            android:textAppearance="@style/TextAppearance.App.Body" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="Avisos"
-            android:textAppearance="@style/TextAppearance.App.Section" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="· App no oficial, sin relación con WhatsApp ni Meta. Uso personal y no comercial.\n· Usa funciones internas de WhatsApp Web: WhatsApp podría considerarlo contrario a sus condiciones y limitar o suspender tu cuenta. Úsala bajo tu responsabilidad y con moderación.\n· Depende de módulos internos de WhatsApp Web y puede dejar de funcionar cuando cambien.\n· El envío se hace desde un WebView con escritorio simulado; puede pedirte iniciar sesión de nuevo.\n· Si el audio supera 1 MB o el sticker pasa de 1 MB, se recorta o se baja la calidad."
-            android:textAppearance="@style/TextAppearance.App.Body" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnReplayIntro"
-            style="@style/Widget.App.Button.Outlined"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
             android:layout_marginTop="20dp"
-            android:text="Vincular WhatsApp / ver introducción" />
+            android:orientation="horizontal">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnUnlinkHelp"
-            style="@style/Widget.App.Button.Outlined"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginTop="8dp"
-            android:text="Desvincular WhatsApp"
-            android:textColor="@color/danger" />
+            <ImageView
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_circle_green"
+                android:importantForAccessibility="no"
+                android:padding="11dp"
+                android:src="@drawable/ic_movie"
+                app:tint="@color/green_bright" />
 
-        <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/swUpdates"
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="1 · Elige un vídeo, GIF o imagen"
+                    android:textAppearance="@style/TextAppearance.App.Section" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="O compártelo desde WhatsApp o la galería con Compartir → Sound Stickers."
+                    android:textAppearance="@style/TextAppearance.App.Body" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Paso 2 -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:minHeight="48dp"
-            android:text="Avisarme de versiones nuevas al abrir la app"
-            android:textColor="@color/text" />
+            android:layout_marginTop="16dp"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_circle_green"
+                android:importantForAccessibility="no"
+                android:padding="11dp"
+                android:src="@drawable/ic_crop"
+                app:tint="@color/green_bright" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="2 · Recorta y ajusta"
+                    android:textAppearance="@style/TextAppearance.App.Section" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="El tramo, el encuadre, el audio y el tamaño. Se crea en tu móvil: no se sube nada."
+                    android:textAppearance="@style/TextAppearance.App.Body" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Paso 3 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_circle_green"
+                android:importantForAccessibility="no"
+                android:padding="11dp"
+                android:src="@drawable/ic_send"
+                app:tint="@color/green_bright" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="3 · Envíalo"
+                    android:textAppearance="@style/TextAppearance.App.Section" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="Vincula tu WhatsApp una vez, abre un chat y pulsa Enviar. Desde WhatsApp puedes reenviarlo con su sonido."
+                    android:textAppearance="@style/TextAppearance.App.Body" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Aviso -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:background="@drawable/bg_warning"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_warning"
+                    app:tint="@color/amber" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="App no oficial"
+                    android:textColor="@color/amber"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="No está afiliada a WhatsApp ni a Meta. Envía con funciones internas de WhatsApp Web, así que WhatsApp podría limitar o suspender tu cuenta, y puede dejar de funcionar si WhatsApp cambia. Úsala con moderación y solo para uso personal."
+                android:textAppearance="@style/TextAppearance.App.Body" />
+        </LinearLayout>
+
+        <!-- WhatsApp -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:layout_marginBottom="8dp"
+            android:paddingStart="4dp"
+            android:text="WhatsApp"
+            android:textAppearance="@style/TextAppearance.App.Eyebrow" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:background="@drawable/bg_group"
+            android:orientation="vertical">
 
             <TextView
-                android:id="@+id/tvVersion"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:textAppearance="@style/TextAppearance.App.Mono" />
+                android:id="@+id/btnReplayIntro"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:background="?attr/selectableItemBackground"
+                android:drawablePadding="14dp"
+                android:gravity="center_vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="12dp"
+                android:text="Vincular o ver la introducción"
+                android:textColor="@color/text"
+                android:textSize="15sp"
+                app:drawableEndCompat="@drawable/ic_arrow"
+                app:drawableStartCompat="@drawable/ic_link"
+                app:drawableTint="@color/text_muted" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnCheckUpdates"
-                style="@style/Widget.App.Button.Outlined"
-                android:layout_width="wrap_content"
-                android:layout_height="44dp"
-                android:minHeight="44dp"
-                android:text="Buscar actualizaciones"
-                android:textSize="13sp" />
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginStart="54dp"
+                android:background="@color/stroke_soft" />
+
+            <TextView
+                android:id="@+id/btnUnlinkHelp"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:background="?attr/selectableItemBackground"
+                android:drawablePadding="14dp"
+                android:gravity="center_vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="12dp"
+                android:text="Desvincular WhatsApp"
+                android:textColor="@color/danger"
+                android:textSize="15sp"
+                app:drawableStartCompat="@drawable/ic_link_off"
+                app:drawableTint="@color/danger" />
         </LinearLayout>
+
+        <!-- App -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:layout_marginBottom="8dp"
+            android:paddingStart="4dp"
+            android:text="App"
+            android:textAppearance="@style/TextAppearance.App.Eyebrow" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_group"
+            android:orientation="vertical">
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swUpdates"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="54dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="12dp"
+                android:text="Avisarme de versiones nuevas"
+                android:textColor="@color/text"
+                android:textSize="15sp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginStart="16dp"
+                android:background="@color/stroke_soft" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="58dp"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="10dp">
+
+                <TextView
+                    android:id="@+id/tvVersion"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:textColor="@color/text_muted"
+                    android:textSize="14sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnCheckUpdates"
+                    style="@style/Widget.App.Button.Outlined"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:minHeight="40dp"
+                    android:text="Buscar actualizaciones"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Por dentro (plegado): para curiosos -->
+        <TextView
+            android:id="@+id/rowTech"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="12dp"
+            android:background="?attr/selectableItemBackground"
+            android:gravity="center_vertical"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="Cómo funciona por dentro"
+            android:textColor="@color/text_muted"
+            android:textSize="14sp"
+            app:drawableEndCompat="@drawable/ic_arrow"
+            app:drawableTint="@color/text_muted" />
+
+        <TextView
+            android:id="@+id/tvTech"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="Un sticker con sonido son dos archivos en un mismo mensaje: un WebP animado y un audio Ogg/Opus (hasta 1 MB cada uno). El WebP lleva en su EXIF el SHA-256 del audio, y WhatsApp Web los sube juntos como audioStickerMessage. Todo se codifica en el móvil; el envío usa tu sesión de WhatsApp Web dentro de la app."
+            android:textAppearance="@style/TextAppearance.App.Body"
+            android:visibility="gone" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnCloseHelp"
             style="@style/Widget.App.Button"
             android:layout_width="match_parent"
             android:layout_height="54dp"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="16dp"
             android:text="Entendido" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>
