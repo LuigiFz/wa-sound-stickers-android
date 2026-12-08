@@ -370,6 +370,7 @@ object StickerEngine {
                     val time = ((startMs + ((i + 0.5) * durationMs / count).toLong()) % gifDuration).toInt()
                     bitmap.eraseColor(Color.TRANSPARENT)
                     canvas.save()
+                    orient(canvas, crop, side)
                     canvas.clipRect(dx, dy, side - dx, side - dy)
                     canvas.translate(dx - crop.left * movieW * scale, dy - crop.top * movieH * scale)
                     canvas.scale(scale, scale)
@@ -499,8 +500,16 @@ object StickerEngine {
             (crop.right * source.width).roundToInt(), (crop.bottom * source.height).roundToInt()
         )
         val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        orient(canvas, crop, side)
         canvas.drawBitmap(source, src, RectF(left, top, left + drawW, top + drawH), paint)
         return output
+    }
+
+    /** Giro y espejo del sticker alrededor de su centro (lo dibujado después sale espejado y luego girado). */
+    private fun orient(canvas: Canvas, crop: Crop, side: Int) {
+        val c = side / 2f
+        canvas.rotate(crop.turns * 90f, c, c)
+        if (crop.mirror) canvas.scale(-1f, 1f, c, c)
     }
 
     /**

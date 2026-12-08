@@ -348,6 +348,46 @@
                             android:layout_height="match_parent"
                             android:contentDescription="Encuadre del sticker" />
 
+                        <!-- Girar y voltear: cápsula de cristal en la misma columna que el botón de play -->
+                        <com.luigi.wasoundstickers.GlassPill
+                            android:id="@+id/orientTools"
+                            android:layout_width="48dp"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="top|end"
+                            android:layout_margin="10dp"
+                            android:gravity="center_horizontal"
+                            android:orientation="vertical"
+                            android:paddingVertical="4dp">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnRotate"
+                                style="@style/Widget.Material3.Button.IconButton"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
+                                android:contentDescription="Girar 90° a la derecha"
+                                android:tooltipText="Girar"
+                                android:padding="0dp"
+                                app:icon="@drawable/ic_rotate_right"
+                                app:iconGravity="textStart"
+                                app:iconPadding="0dp"
+                                app:iconSize="20dp"
+                                app:iconTint="@android:color/white" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnFlip"
+                                style="@style/Widget.Material3.Button.IconButton"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
+                                android:contentDescription="Voltear en horizontal"
+                                android:tooltipText="Voltear"
+                                android:padding="0dp"
+                                app:icon="@drawable/ic_flip"
+                                app:iconGravity="textStart"
+                                app:iconPadding="0dp"
+                                app:iconSize="20dp"
+                                app:iconTint="@android:color/white" />
+                        </com.luigi.wasoundstickers.GlassPill>
+
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnPlayPause"
                             style="@style/Widget.Material3.Button.IconButton.Filled"

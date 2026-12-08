@@ -705,6 +705,8 @@ class MainActivity : AppCompatActivity() {
         val uri = mediaUri ?: return
         editor.load(uri, mediaKind, mediaWidth, mediaHeight, mediaRotation, timelineMs(), audioUri)
         editor.cropArea = editor.presetCrop(b.chipFit.isChecked)
+        // Un sticker importado no se recodifica: girarlo no tendría efecto.
+        b.orientTools.visibility = if (mediaKind != StickerEngine.Kind.STICKER) View.VISIBLE else View.GONE
         resetTrim()
         editor.play()
     }
@@ -782,7 +784,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyCropPreset(full: Boolean) {
         b.chipGroupFit.check(if (full) R.id.chipFit else R.id.chipFill)
-        editor.cropArea = editor.presetCrop(full)
+        editor.cropArea = editor.cropArea.withFrameOf(editor.presetCrop(full))
     }
 
     /** WebP animado (los stickers de WhatsApp): se le añade audio sin recodificar sus cuadros. */
@@ -948,6 +950,8 @@ class MainActivity : AppCompatActivity() {
         b.chipFill.setOnClickListener { applyCropPreset(full = false) }
         b.chipFit.setOnClickListener { applyCropPreset(full = true) }
         editor.onUserCrop = { b.chipGroupFit.clearCheck() }
+        b.btnRotate.setOnClickListener { editor.cropArea = editor.cropArea.rotatedRight() }
+        b.btnFlip.setOnClickListener { editor.cropArea = editor.cropArea.flipped() }
         b.btnDoctor.setOnClickListener { showDoctorSheet() }
         b.btnCreate.setOnClickListener { if (inResult) showEditor() else createSticker() }
         b.btnCreateSend.setOnClickListener { createSticker(autoSend = true) }

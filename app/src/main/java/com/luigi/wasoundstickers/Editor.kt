@@ -593,8 +593,30 @@ class EditorController(
         get() = crop.crop
         set(value) {
             crop.crop = value
+            showOrientation()
             updateInfo()
         }
+
+    private val orientFrame = RectF()
+    private val orientCrop = RectF()
+
+    /**
+     * Gira y voltea la vista previa (vídeo + recuadro) como saldrá el sticker; con 90°/270° la
+     * encoge para que quepa. Al estar transformadas, Android traduce los toques al recuadro solo.
+     */
+    private fun showOrientation() {
+        val c = crop.crop
+        val fit = if (c.turns % 2 == 1 && crop.width > 0 && crop.layoutRects(crop.width, crop.height, orientFrame, orientCrop)) {
+            min(crop.width / orientFrame.height(), crop.height / orientFrame.width()).coerceAtMost(1f)
+        } else {
+            1f
+        }
+        for (v in listOf(texture, crop)) {
+            v.rotation = c.turns * 90f
+            v.scaleX = if (c.mirror) -fit else fit
+            v.scaleY = fit
+        }
+    }
 
     /** Recorte por defecto: el cuadrado centrado (Cuadrado) o el fotograma entero (Completo). */
     fun presetCrop(full: Boolean): Crop =
@@ -640,6 +662,8 @@ class EditorController(
             override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
         }
         playButton.setOnClickListener { if (playing) pause() else play() }
+        // La escala de 90°/270° depende del tamaño del fotograma, que llega al maquetar.
+        crop.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> showOrientation() }
         crop.onCropChanged = {
             updateInfo()
             onUserCrop?.invoke()
@@ -904,8 +928,11 @@ class EditorController(
             return
         }
         val c = crop.crop
-        val w = (c.width * displayW).roundToInt().coerceAtLeast(1)
-        val h = (c.height * displayH).roundToInt().coerceAtLeast(1)
+        val cw = (c.width * displayW).roundToInt().coerceAtLeast(1)
+        val ch = (c.height * displayH).roundToInt().coerceAtLeast(1)
+        // Girado 90°/270° el recorte se ve tumbado en el sticker.
+        val w = if (c.turns % 2 == 1) ch else cw
+        val h = if (c.turns % 2 == 1) cw else ch
         val effect = when {
             abs(w - h) <= max(2, max(w, h) / 50) -> "llena el sticker"
             h > w -> "bordes transparentes a los lados"
