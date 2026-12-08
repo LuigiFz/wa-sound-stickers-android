@@ -8,17 +8,21 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.telephony.TelephonyManager
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
+import android.widget.ArrayAdapter
 import android.widget.TextView
 import androidx.activity.ComponentDialog
 import androidx.activity.OnBackPressedCallback
 import androidx.core.app.ActivityCompat
+import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.util.Locale
 
 /**
  * Onboarding de 3 pasos: bienvenida → vincular WhatsApp (asistente por número) → primer sticker.
@@ -45,6 +49,7 @@ class OnboardingController(
         private const val PREFS = "wss"
         private const val KEY_DONE = "onboarded"
         private const val KEY_PHONE = "ob_phone"
+        private const val KEY_COUNTRY = "ob_country"
         private const val KEY_NOTIF_ASKED = "ob_notif_asked"
         private const val KEY_RISK_OK = "risk_ok"
         private const val POLL_MS = 1000L
@@ -73,6 +78,9 @@ class OnboardingController(
     private var codeShownAt = 0L
     /** Número que escribió el usuario, para avisar a qué WhatsApp va el código. */
     private var typedNumber = ""
+    /** País elegido en el selector (ISO, p. ej. «BR»): pone el prefijo delante del número. */
+    private var region = "ES"
+    private val countries by lazy { CountryCodes.all() }
 
     private val poll = object : Runnable {
         override fun run() {
@@ -109,7 +117,7 @@ class OnboardingController(
         start.setOnClickListener { goTo(1) }
 
         val phone = root.findViewById<TextInputEditText>(R.id.etObPhone)
-        phone.setText(prefs.getString(KEY_PHONE, ""))
+        setupCountryPicker(phone)
         root.findViewById<View>(R.id.btnObGetCode).setOnClickListener { requestCode(phone.text?.toString().orEmpty()) }
         root.findViewById<View>(R.id.btnObCopyCode).setOnClickListener { copyCode() }
         root.findViewById<View>(R.id.btnObOpenWa).setOnClickListener { openWhatsApp() }
@@ -166,17 +174,75 @@ class OnboardingController(
         tv.setTextColor(activity.getColor(if (error) R.color.danger else R.color.text_muted))
     }
 
+    /**
+     * Selector de país con bandera y prefijo. Por defecto: el último usado, si no el país de la SIM
+     * y si no el del idioma del móvil. Lo guardado antes como «+34 600…» se reparte en país + número.
+     */
+    private fun setupCountryPicker(phone: TextInputEditText) {
+        val byLabel = countries.associateBy { it.label }
+        val picker = root.findViewById<MaterialAutoCompleteTextView>(R.id.acObCountry)
+        // Se puede escribir: «+55» o «55» elige el país por prefijo; «bra» filtra la lista por nombre.
+        picker.setAdapter(ArrayAdapter(activity, android.R.layout.simple_list_item_1, countries.map { it.label }))
+        picker.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) return@setOnFocusChangeListener
+            // Al salir del cuadro se deja limpio «🇧🇷 +55»; si no se reconoce, vuelve al país que había.
+            val found = typedCountry() ?: countries.firstOrNull { it.region == region }
+            found?.let { selectCountry(it) }
+        }
+        // La lista, tan ancha como la fila país + número (el cuadro del país solo cabe «🇧🇷 +55»).
+        val boxes = root.findViewById<View>(R.id.obPhoneBoxes)
+        boxes.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> picker.dropDownWidth = v.width }
+        picker.setOnItemClickListener { parent, _, position, _ ->
+            byLabel[parent.getItemAtPosition(position) as String]?.let { selectCountry(it) }
+        }
+
+        val sim = (activity.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager)
+            ?.simCountryIso?.uppercase(Locale.ROOT)
+        val guess = listOf(prefs.getString(KEY_COUNTRY, null), sim, Locale.getDefault().country, "ES")
+            .firstOrNull { !it.isNullOrEmpty() && CountryCodes.dialCode(it) != null } ?: "ES"
+        val saved = prefs.getString(KEY_PHONE, "").orEmpty()
+        val split = CountryCodes.split(saved, guess)
+        region = split?.first ?: guess
+        phone.setText(split?.second ?: saved)
+        countries.firstOrNull { it.region == region }?.let { selectCountry(it) }
+    }
+
+    /** Lo escrito en el cuadro del país («+55», «55», «brasil»…) o null si no es ninguno. */
+    private fun typedCountry(): CountryCodes.Country? =
+        CountryCodes.find(root.findViewById<MaterialAutoCompleteTextView>(R.id.acObCountry).text.toString(), countries, region)
+
+    private fun selectCountry(country: CountryCodes.Country) {
+        region = country.region
+        // En el campo solo bandera y prefijo (cabe); la lista muestra el nombre completo.
+        val picker = root.findViewById<MaterialAutoCompleteTextView>(R.id.acObCountry)
+        picker.setText("${country.flag} +${country.dialCode}", false)
+        // Sin esto, la flecha vuelve a abrir la lista filtrada por la última búsqueda («bra» → solo Brasil).
+        (picker.adapter as? ArrayAdapter<*>)?.filter?.filter(null)
+    }
+
     private fun requestCode(raw: String) {
-        val number = raw.replace(Regex("[\\s\\-()]"), "")
+        val tilCountry = root.findViewById<TextInputLayout>(R.id.tilObCountry)
+        val country = typedCountry()
+        if (country == null && !raw.trim().startsWith("+")) {
+            tilCountry.error = "¿País?"
+            return
+        }
+        tilCountry.error = null
+        country?.let { selectCountry(it) }
+        val number = CountryCodes.compose(region, raw)
         val til = root.findViewById<TextInputLayout>(R.id.tilObPhone)
         if (!PHONE_RE.matches(number)) {
-            til.error = "Incluye el prefijo del país, p. ej. +34…"
+            til.error = "Revisa el número: elige tu país y escribe el resto"
             return
         }
         til.error = null
-        prefs.edit().putString(KEY_PHONE, raw.trim()).apply()
-        pendingNumber = raw.trim()
-        typedNumber = raw.trim()
+        // Si escribió el número entero con «+», el selector se pone en ese país.
+        CountryCodes.split(number, region)?.first?.let { found ->
+            countries.firstOrNull { it.region == found }?.let { selectCountry(it) }
+        }
+        prefs.edit().putString(KEY_PHONE, number).putString(KEY_COUNTRY, region).apply()
+        pendingNumber = number
+        typedNumber = number
         requestedAt = System.currentTimeMillis()
         codeShownAt = 0L
         root.findViewById<View>(R.id.btnObGetCode).isEnabled = false
@@ -292,7 +358,7 @@ class OnboardingController(
         handler.removeCallbacks(poll)
         LinkKeepAliveService.stop(activity)
         root.findViewById<View>(R.id.obCodeBox).visibility = View.GONE
-        root.findViewById<View>(R.id.tilObPhone).visibility = View.GONE
+        root.findViewById<View>(R.id.obPhoneRow).visibility = View.GONE
         root.findViewById<View>(R.id.btnObGetCode).visibility = View.GONE
         root.findViewById<View>(R.id.btnObManual).visibility = View.GONE
         root.findViewById<View>(R.id.btnObLinkSkip).visibility = View.GONE
@@ -361,9 +427,23 @@ private const val LINK_JS = """
 (function(num){
   var L = window.__wssLink = {state: 'starting'};
   function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
-  function btn(re){
-    var n = document.querySelectorAll('[role=button],button');
-    for (var i = 0; i < n.length; i++) { if (re.test(n[i].textContent || '')) return n[i]; }
+  function btn(re, last){
+    var n = document.querySelectorAll('[role=button],button'), hit = null;
+    for (var i = 0; i < n.length; i++) { if (re.test(n[i].textContent || '')) { hit = n[i]; if (!last) break; } }
+    return hit;
+  }
+  // WhatsApp Web sale en el idioma del móvil: textos en varios idiomas y, si no, la estructura.
+  var PHONE_LINK = /phone|tel[eé]fon|telem[oó]vel|telefoon|telepon|телефон|điện thoại|טלפון|تلفن|فون|電話|电话|전화|هاتف|फ़ोन|फोन|โทรศัพท์/i;
+  var NEXT = /^\s*(siguiente|next|avan[cç]ar|avanzar|suivant|weiter|avanti)\s*$/i;
+  function phoneInput(){ return document.querySelector('[data-testid=phone-number-input]') || document.querySelector('input[type=text]'); }
+  function nextButton(input){
+    var b = btn(NEXT);
+    if (b) return b;
+    // El primer <button> después del campo es «Siguiente» (el selector de país va antes).
+    var all = document.querySelectorAll('button');
+    for (var i = 0; i < all.length; i++) {
+      if (input.compareDocumentPosition(all[i]) & Node.DOCUMENT_POSITION_FOLLOWING) return all[i];
+    }
     return null;
   }
   function findCode(){
@@ -391,12 +471,13 @@ private const val LINK_JS = """
         }
         await sleep(1200);
       }
-      var input = document.querySelector('input[type=text]');
+      var input = phoneInput();
       for (var k = 0; k < 60 && !input; k++) {
-        var link = btn(/sesi[oó]n con n[uú]mero|log in with phone/i);
+        // El último enlace con «teléfono» es el de abajo («Iniciar sesión con número…»), no el título.
+        var link = btn(PHONE_LINK, true);
         if (link) { link.click(); await sleep(400); }
         else await sleep(250);
-        input = document.querySelector('input[type=text]');
+        input = phoneInput();
       }
       if (!input) throw new Error('no-input');
       var set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
@@ -404,7 +485,7 @@ private const val LINK_JS = """
       set.call(input, num);
       input.dispatchEvent(new Event('input', {bubbles: true}));
       await sleep(600);
-      var next = btn(/^\s*(siguiente|next)\s*$/i);
+      var next = nextButton(input);
       if (!next) throw new Error('no-next');
       next.click();
       L.state = 'waiting';

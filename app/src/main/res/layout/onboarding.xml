@@ -116,25 +116,91 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
-                android:text="Escribe tu número con el prefijo del país. Te daremos un código de 8 caracteres para introducirlo en WhatsApp. Solo se hace una vez."
+                android:text="Elige tu país y escribe tu número de WhatsApp. Te daremos un código de 8 caracteres para introducirlo en WhatsApp. Solo se hace una vez."
                 android:textAppearance="@style/TextAppearance.App.Body" />
 
-            <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/tilObPhone"
-                style="@style/Widget.App.TextInput"
+            <!-- País (prefijo) + número: así nadie tiene que saberse el «+55».
+                 Etiquetas fuera de los cuadros: dentro chocaban con el borde relleno. -->
+            <LinearLayout
+                android:id="@+id/obPhoneRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
-                android:hint="Número (p. ej. +34 600 000 000)">
+                android:orientation="vertical">
 
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/etObPhone"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:inputType="phone"
-                    android:maxLength="20"
-                    android:textColor="@color/text" />
-            </com.google.android.material.textfield.TextInputLayout>
+                    android:layout_marginBottom="6dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="132dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="10dp"
+                        android:paddingStart="4dp"
+                        android:labelFor="@id/acObCountry"
+                        android:text="País"
+                        android:textAppearance="@style/TextAppearance.App.Subtitle" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingStart="4dp"
+                        android:labelFor="@id/etObPhone"
+                        android:text="Tu número"
+                        android:textAppearance="@style/TextAppearance.App.Subtitle" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/obPhoneBoxes"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilObCountry"
+                        style="@style/Widget.App.TextInput.Dropdown"
+                        android:layout_width="132dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="10dp"
+                        app:hintEnabled="false">
+
+                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                            android:id="@+id/acObCountry"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:contentDescription="País"
+                            android:completionThreshold="1"
+                            android:imeOptions="actionNext"
+                            android:inputType="text|textNoSuggestions"
+                            android:selectAllOnFocus="true"
+                            android:maxLines="1"
+                            android:textColor="@color/text" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilObPhone"
+                        style="@style/Widget.App.TextInput"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        app:hintEnabled="false">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etObPhone"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="Sin el prefijo"
+                            android:inputType="phone"
+                            android:maxLength="20"
+                            android:textColor="@color/text"
+                            android:textColorHint="@color/text_muted" />
+                    </com.google.android.material.textfield.TextInputLayout>
+                </LinearLayout>
+            </LinearLayout>
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnObGetCode"
