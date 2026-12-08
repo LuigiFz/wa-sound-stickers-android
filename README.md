@@ -11,7 +11,7 @@ sin servidores, sin cuentas y sin telemetría.
     <img src="https://img.shields.io/badge/Descargar_APK-1.0.2-25D366?style=for-the-badge&logo=android&logoColor=white" alt="Descargar APK 1.0.2">
   </a>
   <br>
-  <sub>Android 10 o superior · 10 MB · <a href="https://github.com/LuigiFz/wa-sound-stickers-android/releases">todas las versiones</a> · <a href="https://luigifz.github.io/wa-sound-stickers-android/">web</a></sub>
+  <sub>Android 10 o superior · 10 MB · <a href="https://github.com/LuigiFz/wa-sound-stickers-android/releases">todas las versiones</a> · <a href="https://sound-stickers.vercel.app/">web</a></sub>
 </p>
 
 > [!WARNING]
