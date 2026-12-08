@@ -184,7 +184,8 @@
     animation: float 6s ease-in-out infinite;
   }
   .chip small { color: var(--text-dim); display: block; font-size: 11px; }
-  .chip-a { left: max(-12px, calc(50% - 250px)); top: 22%; }
+  /* Arriba, sobre la barra de la ventana: más abajo tapa los textos del anuncio. */
+  .chip-a { left: max(-12px, calc(50% - 250px)); top: 0; }
   .chip-b { right: max(-12px, calc(50% - 250px)); bottom: 18%; animation-delay: -3s; }
   .chip .dot { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: rgba(48, 209, 88, .16); color: var(--green-bright); }
   .wave { display: flex; gap: 2px; align-items: center; height: 16px; }
