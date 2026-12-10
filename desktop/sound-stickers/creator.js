@@ -1,10 +1,11 @@
 // Interfaz del creador: elegir archivo, ajustar, crear y enviar con WhatsApp Web.
-import { detectKind, createSticker } from "./lib/engine.js";
+import { detectKind, createSticker, MAX_ANIMATION_MS } from "./lib/engine.js";
 
 const $ = (id) => document.getElementById(id);
 const radio = (name) => document.querySelector(`input[name="${name}"]:checked`).value;
 const fmt = (s) => `${s.toFixed(1).replace(".", ",")} s`;
-const MAX_CLIP = 60;
+// Tramo máximo: el límite de WhatsApp para stickers animados.
+const MAX_CLIP = MAX_ANIMATION_MS / 1000;
 
 const state = { file: null, kind: null, audioFile: null, mediaDuration: 0, result: null, urls: [] };
 

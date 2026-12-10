@@ -30,6 +30,16 @@
     return new Promise(function (resolve) { setTimeout(resolve, ms); });
   }
 
+  /** Si WhatsApp no contesta, error claro en vez de esperar para siempre (la app corta a los 90 s). */
+  function withTimeout(promise, ms, label) {
+    return Promise.race([
+      promise,
+      new Promise(function (_, reject) {
+        setTimeout(function () { reject(new Error("WhatsApp no respondió al " + label)); }, ms);
+      })
+    ]);
+  }
+
   async function waitFor(check, timeoutMs, label) {
     var start = Date.now();
     while (Date.now() - start < timeoutMs) {
@@ -210,10 +220,10 @@
     var response;
     try {
       var metrics = def("WAWebCreateMediaUploadMetrics")(params);
-      response = await def("WAWebUploadManagerMainThread").encryptAndUpload(params, metrics);
+      response = await withTimeout(def("WAWebUploadManagerMainThread").encryptAndUpload(params, metrics), 40000, "subir el audio");
     } catch (e) {
       report("warn", "Subida principal falló, probando alternativa: " + e.message);
-      response = await def("WAWebUploadManager").encryptAndUpload(params);
+      response = await withTimeout(def("WAWebUploadManager").encryptAndUpload(params), 25000, "subir el audio");
     }
 
     var filehash = await sha256Base64(audioBytes);
@@ -253,19 +263,37 @@
       fullWidth: CFG.side || 512,
       fullHeight: CFG.side || 512,
       isAnimated: CFG.animated !== false,
-      emojis: ["🔊"]
+      emojis: stickerAudio ? ["🔊"] : []
     };
     var MediaPrep = def("WAWebMediaPrep");
     var prepared = new MediaPrep("sticker", Promise.resolve(data));
-    var result = await prepared.sendToChat({
+    var result = await withTimeout(prepared.sendToChat({
       chat: chat,
-      options: { stickerAudio: stickerAudio }
-    });
+      options: stickerAudio ? { stickerAudio: stickerAudio } : {}
+    }), 40000, "enviar el sticker");
     var OK = ns("WAWebSendMsgResultAction").SendMsgResult.OK;
     if (!result || result.messageSendResult !== OK) {
       throw new Error("WhatsApp no pudo enviar el sticker (" + (result && result.messageSendResult) + ")");
     }
     return result.msg;
+  }
+
+  /**
+   * Si el envío falla, WhatsApp deja el sticker «preparando» para siempre y parpadea en el chat.
+   * Se quita solo para ti: únicamente stickers tuyos sin enviar, de este tamaño y de este intento.
+   */
+  async function removeStuckSticker(chat, size, sinceSec) {
+    try {
+      var stuck = chat.msgs.getModelsArray().filter(function (m) {
+        return m.type === "sticker" && m.id && m.id.fromMe && m.ack <= 0 && m.size === size && m.t >= sinceSec;
+      });
+      if (!stuck.length) return;
+      await ns("WAWebChatSendDeleteMsgsBridge").sendDeleteMsgs(stuck, false, chat.id);
+      try { chat.msgs.remove(stuck); } catch (e) { /* ya no estaba en la vista */ }
+      report("info", "Se quitó del chat el sticker que no se pudo enviar");
+    } catch (e) {
+      report("warn", "No se pudo quitar el sticker atascado: " + e.message);
+    }
   }
 
   async function waitForAck(message) {
@@ -315,13 +343,14 @@
     var audioBytes = base64ToBytes(S.audioChunks.join(""));
     var webpBlob = new Blob([webpBytes], { type: "image/webp" });
     var audioBlob = new Blob([audioBytes], { type: CFG.audioMime || "audio/ogg; codecs=opus" });
-    report("info", "WebP " + Math.round(webpBytes.length / 1024) + " KB · audio " + Math.round(audioBytes.length / 1024) + " KB");
+    var hasSound = audioBytes.length > 0;
+    report("info", "WebP " + Math.round(webpBytes.length / 1024) + " KB · " + (hasSound ? "audio " + Math.round(audioBytes.length / 1024) + " KB" : "sin sonido"));
 
-    await waitFor(function () { return typeof window.require === "function"; }, 120000, "WhatsApp Web");
+    await waitFor(function () { return typeof window.require === "function"; }, 30000, "WhatsApp Web");
     await waitFor(function () {
       var collection = ns("WAWebChatCollection");
       return collection && collection.ChatCollection;
-    }, 120000, "la lista de chats");
+    }, 30000, "la lista de chats");
     await sleep(2500);
 
     if (!enableSoundStickers()) {
@@ -333,11 +362,22 @@
       throw new Error("No puedes enviar mensajes en este chat");
     }
 
-    report("progress", "Subiendo audio…");
-    var stickerAudio = await uploadAudio(audioBlob, chat, audioBytes);
+    // Sin audio: sticker normal, sin subir nada aparte.
+    var stickerAudio = null;
+    if (hasSound) {
+      report("progress", "Subiendo audio…");
+      stickerAudio = await uploadAudio(audioBlob, chat, audioBytes);
+    }
 
     report("progress", "Enviando sticker…");
-    var message = await sendSticker(chat, webpBlob, stickerAudio);
+    var sendStartSec = Math.floor(Date.now() / 1000) - 2;
+    var message;
+    try {
+      message = await sendSticker(chat, webpBlob, stickerAudio);
+    } catch (e) {
+      await removeStuckSticker(chat, webpBlob.size, sendStartSec);
+      throw e;
+    }
     report("ok", "Sticker enviado");
 
     if (CFG.forward) {

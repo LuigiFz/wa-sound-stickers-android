@@ -146,6 +146,14 @@
         <item name="android:lineSpacingExtra">4dp</item>
     </style>
 
+    <!-- Valores numéricos en «pantallita» (ms, tiempo del tramo) -->
+    <style name="TextAppearance.App.Led" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/green_bright</item>
+        <item name="android:letterSpacing">0.04</item>
+    </style>
+
     <style name="TextAppearance.App.Mono" parent="TextAppearance.Material3.LabelMedium">
         <item name="android:fontFamily">monospace</item>
         <item name="android:textSize">11sp</item>

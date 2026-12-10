@@ -120,7 +120,8 @@ async function buildFrames(source, { start, duration, side, fps, quality, mode, 
   ctx.imageSmoothingQuality = "high";
   const [x, y, w, h] = placement(source.width, source.height, side, mode);
   const count = still ? 1 : Math.min(600, Math.max(1, Math.round(duration * fps)));
-  const frameMs = still ? Math.max(10, duration * 1000) : Math.max(10, (duration * 1000) / count);
+  // Hacia abajo: redondear cada cuadro hacia arriba podía pasar el total de 10 s.
+  const frameMs = Math.floor(still ? Math.max(10, duration * 1000) : Math.max(10, (duration * 1000) / count));
   const frames = [];
   for (let i = 0; i < count; i++) {
     const image = await source.frameAt(start + i * (duration / count));
@@ -202,8 +203,15 @@ function nextFps(current, ratio) {
  * @param {{file: File, kind: string, audioFile?: File, start: number, duration: number, side: number,
  *          fps: number, mode: "square"|"fit", syncMs?: number, packName?: string, publisher?: string}} o
  */
+/**
+ * WhatsApp Web rechaza por dentro los stickers de más de 10 s (STICKER_MAX_ANIMATION_DURATION_MS):
+ * el envío se cuelga y el mensaje parpadea en el chat. Igual que StickerEngine.MAX_ANIMATION_MS.
+ */
+export const MAX_ANIMATION_MS = 10_000;
+
 export async function createSticker(o, onProgress = () => {}) {
   if (o.duration < 0.2) throw new Error("El clip es demasiado corto");
+  if (o.duration * 1000 > MAX_ANIMATION_MS) throw new Error("WhatsApp solo admite stickers de hasta 10 s");
   const separateAudio = !!o.audioFile;
   if (!separateAudio && o.kind !== "video") throw new Error("Elige un audio para el sticker");
 
@@ -220,6 +228,7 @@ export async function createSticker(o, onProgress = () => {}) {
   if (o.kind === "sticker") {
     const original = new Uint8Array(await o.file.arrayBuffer());
     const info = animationInfo(original);
+    if (info.loopMs > MAX_ANIMATION_MS) throw new Error("Ese sticker dura más de 10 s: WhatsApp no lo enviaría");
     const webp = replaceExif(original, exif);
     if (webp.length > MAX_BYTES) throw new Error("El sticker pasa de 1 MB");
     onProgress(1, "Sticker listo");

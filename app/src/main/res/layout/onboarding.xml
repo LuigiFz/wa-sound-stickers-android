@@ -487,7 +487,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
-                android:text="Elige un vídeo corto con sonido. Ajusta el tramo (2–5 s va genial) y pulsa «Crear sticker».\n\nAtajo: en WhatsApp, abre un vídeo → Compartir → Sound Stickers."
+                android:text="Elige un vídeo corto con sonido. Ajusta el tramo (2–5 s va genial) y pulsa «Crear».\n\nAtajo: en WhatsApp, abre un vídeo → Compartir → Sound Stickers."
                 android:textAppearance="@style/TextAppearance.App.Body" />
 
             <com.google.android.material.button.MaterialButton

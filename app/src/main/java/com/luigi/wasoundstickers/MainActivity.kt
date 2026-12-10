@@ -20,7 +20,9 @@ import android.net.Uri
 import android.os.Build
 import android.content.Context
 import android.os.Bundle
+import androidx.core.view.doOnNextLayout
 import androidx.core.view.updatePadding
+import androidx.core.widget.doAfterTextChanged
 import android.util.TypedValue
 import android.transition.TransitionManager
 import android.transition.AutoTransition
@@ -62,6 +64,7 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
@@ -94,6 +97,10 @@ class MainActivity : AppCompatActivity() {
     private var audioUri: Uri? = null
     private var audioDurationMs = 0L
 
+    /** «Sin sonido» elegido en Audio (aunque el vídeo tenga sonido). */
+    private var muteAudio = false
+    private var mediaHasOwnAudio = false
+    private var syncMs = 0L
     private var packName = ""
     private var publisher = ""
     private var quickGroup = ""
@@ -143,7 +150,8 @@ class MainActivity : AppCompatActivity() {
 
     private val pickAudio =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) onAudioPicked(uri)
+            // Si se cancela, «Otro audio» no se queda marcado.
+            if (uri != null) onAudioPicked(uri) else updateAudioRow()
         }
 
     private val fileChooser =
@@ -194,7 +202,7 @@ class MainActivity : AppCompatActivity() {
         tiltController = TiltController(this, b.tiltLayer, b.glare)
         editor = EditorController(
             this, lifecycleScope, b.editorTexture, b.cropPreview, b.filmstrip,
-            b.tvAspectInfo, b.btnPlayPause, b.tvEditorTime
+            b.tvAspectInfo, b.btnPlayPause, b.tvEditorTime, b.textOverlay
         )
         b.filmstrip.onTrimDrag = { drag, start, end -> onTrimDrag(drag, start, end) }
         b.filmstrip.onDragFinished = { editor.play() }
@@ -205,10 +213,11 @@ class MainActivity : AppCompatActivity() {
         setupTabs()
         setupListeners()
         setupTools()
+        setupTextTool()
+        onFormatChanged()
         showEditor()
 
         selectTab(0, animate = false)
-        updatePackSummary()
         updateAudioRow()
         quickGroup = getSharedPreferences("wss", MODE_PRIVATE)
             .getString("quick_group", "") ?: ""
@@ -329,7 +338,7 @@ class MainActivity : AppCompatActivity() {
                 snack("No se pudo leer el archivo compartido", true)
             }
         }
-        snack("Archivo cargado desde WhatsApp. Ajusta y pulsa Crear sticker.", false)
+        snack("Archivo cargado desde WhatsApp. Ajusta y pulsa Crear.", false)
     }
 
     private fun copySharedToCache(uri: Uri, mime: String?): Uri? {
@@ -538,10 +547,10 @@ class MainActivity : AppCompatActivity() {
 
         val previous = tabIndex
         tabIndex = index
-        val oldPane = if (previous == 0) b.creatorPane else b.senderPane
-        val newPane = if (index == 0) b.creatorPane else b.senderPane
+        val oldPane = if (previous == 0) b.creatorRoot else b.senderPane
+        val newPane = if (index == 0) b.creatorRoot else b.senderPane
 
-        b.creatorPane.animate().cancel()
+        b.creatorRoot.animate().cancel()
         b.senderPane.animate().cancel()
         b.bottomBarCreate.animate().cancel()
         b.topFade.animate().cancel()
@@ -629,6 +638,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        applyKeyboardLayout()
         if (index == 0) {
             b.creatorPane.post { applyHeaderParallax(b.creatorPane.scrollY) }
             if (result != null) tiltController.start() else tiltController.stop()
@@ -656,7 +666,7 @@ class MainActivity : AppCompatActivity() {
         val dur = durSec.coerceIn(minTrimSec, max(minTrimSec, allowedDurationSec(start)))
         trimStartSec = start
         trimDurSec = dur
-        b.tvEditorLength.text = "${formatClock(start)} → ${formatClock(start + dur)} · ${formatSeconds(dur)}"
+        b.tvEditorLength.text = formatSeconds(dur)
         if (mediaUri != null) {
             editor.setTrim((start * 1000).toLong(), ((start + dur) * 1000).toLong(), scrubToSec?.let { (it * 1000).toLong() })
         }
@@ -680,14 +690,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun allowedDurationSec(start: Float): Float {
+        val maxSec = StickerEngine.MAX_ANIMATION_MS / 1000f
         val visualRemaining =
-            if (mediaKind.audioTimeline) 60f
+            if (mediaKind.audioTimeline) maxSec
             else (mediaDurationMs / 1000f - start)
         // Imagen/sticker: el tramo es del audio, así que lo que queda de audio cuenta desde el inicio.
         val audioLimit =
             if (audioUri != null) audioDurationMs / 1000f - (if (mediaKind.audioTimeline) start else 0f)
-            else 60f
-        return min(visualRemaining, audioLimit).coerceIn(0.5f, 60f)
+            else maxSec
+        return min(visualRemaining, audioLimit).coerceIn(0.5f, maxSec)
     }
 
     /** Largo de la línea de tiempo: el vídeo/GIF, o el audio si es una imagen. Reinicia el tramo a 0–10 s. */
@@ -708,8 +719,10 @@ class MainActivity : AppCompatActivity() {
         val uri = mediaUri ?: return
         editor.load(uri, mediaKind, mediaWidth, mediaHeight, mediaRotation, timelineMs(), audioUri)
         editor.cropArea = editor.presetCrop(b.chipFit.isChecked)
-        // Un sticker importado no se recodifica: girarlo no tendría efecto.
-        b.orientTools.visibility = if (mediaKind != StickerEngine.Kind.STICKER) View.VISIBLE else View.GONE
+        mediaHasOwnAudio = mediaKind == StickerEngine.Kind.VIDEO && hasAudioTrack(uri)
+        editor.muted = muteAudio
+        updateOrientTools()
+        updateAudioRow()
         resetTrim()
         editor.play()
     }
@@ -780,7 +793,9 @@ class MainActivity : AppCompatActivity() {
         // Un sticker importado no se recodifica: tamaño y fps no aplican.
         val imported = kind == StickerEngine.Kind.STICKER
         b.toolFormat.visibility = if (imported) View.GONE else View.VISIBLE
-        if (imported) b.toolAudio.performClick()
+        b.toolText.visibility = if (imported) View.GONE else View.VISIBLE
+        if (imported) openTool(b.toolAudio) else closeTool()
+        updateStickerText()
         updateAudioRow()
         showEditor()
         loadEditor()
@@ -789,6 +804,7 @@ class MainActivity : AppCompatActivity() {
     private fun applyCropPreset(full: Boolean) {
         b.chipGroupFit.check(if (full) R.id.chipFit else R.id.chipFill)
         editor.cropArea = editor.cropArea.withFrameOf(editor.presetCrop(full))
+        refreshToolDots()
     }
 
     /** WebP animado (los stickers de WhatsApp): se le añade audio sin recodificar sus cuadros. */
@@ -802,6 +818,8 @@ class MainActivity : AppCompatActivity() {
     }.getOrDefault(false)
 
     private fun onAudioPicked(uri: Uri) {
+        muteAudio = false
+        editor.muted = false
         audioUri = uri
         audioDurationMs = probeAudioDuration(uri)
         if (audioDurationMs <= 0) {
@@ -915,30 +933,105 @@ class MainActivity : AppCompatActivity() {
         return scaled
     }
 
+    /** Herramienta Audio: de dónde sale el sonido (del vídeo, otro audio o ninguno). */
     private fun updateAudioRow() {
-        val separate = audioUri != null
-        b.btnClearAudio.visibility = if (separate) View.VISIBLE else View.GONE
-        b.btnPickAudio.text = if (separate) "Cambiar" else "Elegir"
-        b.tvAudioInfo.text = when {
-            separate -> "Audio aparte · ${formatSeconds(audioDurationMs / 1000f)} · ${displayName(audioUri!!)}"
-            mediaKind == StickerEngine.Kind.STICKER -> "Elige el audio que tendrá el sticker"
-            mediaKind == StickerEngine.Kind.IMAGE || mediaKind == StickerEngine.Kind.GIF ->
-                "Sin audio: saldrá un sticker normal. Elige uno para que suene"
-            else -> "Audio del propio vídeo"
+        val own = mediaHasOwnAudio
+        b.chipAudioOwn.isVisible = own
+        val source = when {
+            audioUri != null -> b.chipAudioOther
+            muteAudio || !own -> b.chipAudioNone
+            else -> b.chipAudioOwn
         }
-        b.tvAudioInfo.setTextColor(getColor(R.color.text_muted))
+        b.chipGroupAudioSource.check(source.id)
+        b.tvAudioInfo.text = when {
+            source === b.chipAudioOther ->
+                "${audioUri?.let(::displayName).orEmpty()} · ${formatSeconds(audioDurationMs / 1000f)}"
+            source === b.chipAudioOwn -> "Se usa el sonido del propio vídeo."
+            mediaKind == StickerEngine.Kind.STICKER -> "Elige el audio que tendrá el sticker."
+            else -> "Saldrá un sticker normal, sin sonido."
+        }
+        b.rowSync.isVisible = source !== b.chipAudioNone
+        refreshToolDots()
+    }
+
+    private fun setAudioSource(mute: Boolean) {
+        muteAudio = mute
+        editor.muted = mute
+        if (audioUri != null) {
+            audioUri = null
+            audioDurationMs = 0L
+            onAudioChanged()
+        }
+        updateAudioRow()
+    }
+
+    private fun setSync(ms: Long) {
+        syncMs = ms.coerceIn(-SYNC_MAX_MS, SYNC_MAX_MS)
+        b.tvSyncValue.text = "${if (syncMs > 0) "+" else ""}$syncMs ms"
+        editor.setSync(syncMs)
+        refreshToolDots()
+    }
+
+    private fun selectedSide(): Int = when {
+        b.chip384.isChecked -> 384
+        b.chip256.isChecked -> 256
+        else -> 512
+    }
+
+    private fun selectedFps(): Int = when {
+        b.chip60.isChecked -> 60
+        b.chip30.isChecked -> 30
+        b.chip20.isChecked -> 20
+        b.chip8.isChecked -> 8
+        else -> 12
+    }
+
+    private fun onFormatChanged() {
+        b.tvFormatHint.text =
+            "${selectedSide()} px y ${selectedFps()} fotogramas por segundo. Si no cabe en 1 MB, se ajusta solo."
+        refreshToolDots()
+    }
+
+    private fun showCreateMenu(anchor: View) {
+        val label = if (quickGroup.isEmpty()) "un grupo" else quickGroup
+        android.widget.PopupMenu(this, anchor).apply {
+            menu.add("Crear y enviar a $label")
+            setOnMenuItemClickListener {
+                createSticker(autoSend = true)
+                true
+            }
+            show()
+        }
     }
 
     // ------------------------------------------------------------------ create
 
     private fun setupListeners() {
         b.boxPick.setOnClickListener { pickMedia.launch(arrayOf("video/*", "image/*")) }
-        b.btnPickAudio.setOnClickListener { pickAudio.launch(arrayOf("audio/*", "video/*")) }
-        b.btnClearAudio.setOnClickListener {
-            audioUri = null
-            audioDurationMs = 0L
-            updateAudioRow()
-            onAudioChanged()
+        b.chipAudioOwn.setOnClickListener { setAudioSource(mute = false) }
+        b.chipAudioNone.setOnClickListener { setAudioSource(mute = true) }
+        b.chipAudioOther.setOnClickListener { pickAudio.launch(arrayOf("audio/*", "video/*")) }
+        b.btnSyncMinus.setOnClickListener { setSync(syncMs - SYNC_STEP_MS) }
+        b.btnSyncPlus.setOnClickListener { setSync(syncMs + SYNC_STEP_MS) }
+        b.btnSyncMinus.setOnLongClickListener { setSync(syncMs - SYNC_BIG_STEP_MS); true }
+        b.btnSyncPlus.setOnLongClickListener { setSync(syncMs + SYNC_BIG_STEP_MS); true }
+        b.tvSyncValue.setOnClickListener { setSync(0) }
+        b.etPackName.setText(packName)
+        b.etPackAuthor.setText(publisher)
+        b.etPackName.doAfterTextChanged {
+            packName = it?.toString()?.trim().orEmpty()
+            refreshToolDots()
+        }
+        b.etPackAuthor.doAfterTextChanged {
+            publisher = it?.toString()?.trim().orEmpty()
+            refreshToolDots()
+        }
+        b.chipGroupSide.setOnCheckedStateChangeListener { _, _ -> onFormatChanged() }
+        b.chipGroupFps.setOnCheckedStateChangeListener { _, _ -> onFormatChanged() }
+        b.chipResetCrop.setOnClickListener {
+            b.chipGroupFit.check(R.id.chipFill)
+            editor.cropArea = editor.presetCrop(false)
+            refreshToolDots()
         }
         b.btnImportSticker.setOnClickListener {
             snack("Elige un sticker en WhatsApp Stickers (o compártelo desde WhatsApp a Sound Stickers)", false)
@@ -946,26 +1039,36 @@ class MainActivity : AppCompatActivity() {
         }
         b.btnChangeMedia.setOnClickListener { pickMedia.launch(arrayOf("video/*", "image/*")) }
         b.btnEditAgain.setOnClickListener { showEditor() }
-        b.btnEditPack.setOnClickListener { showPackSheet() }
         b.btnHelp.setOnClickListener { showHelpSheet() }
         b.btnRecents.setOnClickListener { showRecentsSheet() }
         // Cuadrado / Completo son atajos; al tocar el recorte a mano ninguno queda marcado.
         b.chipFill.setOnClickListener { applyCropPreset(full = false) }
         b.chipFit.setOnClickListener { applyCropPreset(full = true) }
-        editor.onUserCrop = { b.chipGroupFit.clearCheck() }
-        b.btnRotate.setOnClickListener { editor.cropArea = editor.cropArea.rotatedRight() }
-        b.btnFlip.setOnClickListener { editor.cropArea = editor.cropArea.flipped() }
+        editor.onUserCrop = {
+            b.chipGroupFit.clearCheck()
+            refreshToolDots()
+        }
+        b.btnRotate.setOnClickListener {
+            editor.cropArea = editor.cropArea.rotatedRight()
+            refreshToolDots()
+        }
+        b.btnFlip.setOnClickListener {
+            editor.cropArea = editor.cropArea.flipped()
+            refreshToolDots()
+        }
         b.btnDoctor.setOnClickListener { showDoctorSheet() }
         b.btnCreate.setOnClickListener { if (inResult) showEditor() else createSticker() }
         b.btnCreateSend.setOnClickListener { createSticker(autoSend = true) }
+        b.btnEditorCreate.setOnClickListener { createSticker() }
+        b.btnEditorCreate.setOnLongClickListener {
+            b.root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            showCreateMenu(it)
+            true
+        }
         b.btnCancelCreate.setOnClickListener {
             b.btnCancelCreate.isEnabled = false
             b.tvBusy.text = "Cancelando…"
             createJob?.cancel()
-        }
-        b.sliderSync.addOnChangeListener { _, value, _ ->
-            b.tvSyncValue.text = "${value.toInt()} ms"
-            editor.setSync(value.toLong())
         }
         b.btnSendResult.setOnClickListener { sendTo("abierto") }
         b.tvSendTarget.setOnClickListener { selectTab(1) }
@@ -988,33 +1091,23 @@ class MainActivity : AppCompatActivity() {
             return snack("No se pudo leer la duración del vídeo", true)
         }
         // Sin audio aparte ni pista propia se crea igual, como sticker normal.
-        val withSound = audioUri != null || (!mediaKind.audioTimeline && hasAudioTrack(uri))
+        val withSound = !muteAudio && (audioUri != null || (!mediaKind.audioTimeline && hasAudioTrack(uri)))
 
         var durationMs = (trimDurSec * 1000).roundToInt().toLong()
         if (!mediaKind.audioTimeline) {
             durationMs = min(durationMs, mediaDurationMs - (trimStartSec * 1000).toLong())
         }
-        durationMs = min(durationMs, 60_000L)
+        durationMs = min(durationMs, StickerEngine.MAX_ANIMATION_MS)
         if (durationMs < 300) {
             return snack("El clip es demasiado corto", true)
         }
 
         val startMs = (trimStartSec * 1000).toLong()
         editor.pause()
-        val side = when {
-            b.chip384.isChecked -> 384
-            b.chip256.isChecked -> 256
-            else -> 512
-        }
-        val fps = when {
-            b.chip60.isChecked -> 60
-            b.chip30.isChecked -> 30
-            b.chip20.isChecked -> 20
-            b.chip8.isChecked -> 8
-            else -> 12
-        }
-        val syncMs = b.sliderSync.value.toLong()
+        val side = selectedSide()
+        val fps = selectedFps()
         val crop = editor.cropArea
+        val text = stickerText()
 
         setBusy(true, "Procesando…")
         updateProgress(0.01f, "Iniciando…")
@@ -1043,7 +1136,8 @@ class MainActivity : AppCompatActivity() {
                         visualRotation = mediaRotation,
                         syncMs = syncMs,
                         crop = crop,
-                        withSound = withSound
+                        withSound = withSound,
+                        text = text
                     ) { fraction, label ->
                         // El motor no es suspendible: cada aviso de progreso es el punto donde se para al cancelar.
                         job?.ensureActive()
@@ -1075,6 +1169,7 @@ class MainActivity : AppCompatActivity() {
     private fun setBusy(busy: Boolean, label: String) {
         // Sigue verde (no «deshabilitado» gris): no se puede pulsar y una luz recorre su borde.
         b.btnCreate.isClickable = !busy
+        b.btnEditorCreate.isClickable = !busy
         if (busy) {
             val d = resources.displayMetrics.density
             beam = BorderBeamDrawable(16f * d, 2.5f * d, getColor(R.color.green_bright)).also {
@@ -1256,12 +1351,30 @@ class MainActivity : AppCompatActivity() {
         stopResultAudio()
         val hasMedia = mediaUri != null
         b.cardSource.visibility = if (hasMedia) View.GONE else View.VISIBLE
-        b.editorBox.visibility = if (hasMedia) View.VISIBLE else View.GONE
         b.cardResult.visibility = View.GONE
         if (::tiltController.isInitialized) tiltController.stop()
         b.btnCreate.text = "Crear sticker"
-        b.btnCreateSend.visibility = View.VISIBLE
+        showEditorChrome(hasMedia)
         b.creatorPane.post { b.creatorPane.smoothScrollTo(0, 0) }
+    }
+
+    /**
+     * Editor a pantalla completa (estilo editor de vídeo): la página se oculta, «Crear» sube a la barra
+     * del editor y abajo quedan el panel de la herramienta y la barra.
+     */
+    private fun showEditorChrome(editing: Boolean) {
+        b.creatorPane.isVisible = !editing
+        b.editorBox.isVisible = editing
+        b.editorDock.isVisible = editing
+        b.btnCreate.isVisible = !editing
+        b.btnCreateSend.isVisible = !editing
+        if (!editing) closeTool()
+        applyKeyboardLayout()
+        val d = resources.displayMetrics.density
+        b.bottomBarCreate.updatePadding(
+            top = ((if (editing) 6 else 12) * d).toInt(),
+            bottom = ((if (editing) 10 else 16) * d).toInt()
+        )
     }
 
     private fun showResultMode() {
@@ -1269,7 +1382,7 @@ class MainActivity : AppCompatActivity() {
         inResult = true
         editor.pause()
         b.cardSource.visibility = View.GONE
-        b.editorBox.visibility = View.GONE
+        showEditorChrome(false)
         b.btnCreate.text = "Volver a editar"
         b.btnCreateSend.visibility = View.GONE
         refreshSendTarget()
@@ -1280,9 +1393,13 @@ class MainActivity : AppCompatActivity() {
      * botones no caben y dejaban la web sin altura (se escribía en el buscador sin ver nada).
      */
     private fun applyKeyboardLayout() {
-        val focus = keyboardOpen && tabIndex == 1
-        b.headerBlock.isVisible = !focus
+        // Editor a pantalla completa: sin la cabecera grande. Escribiendo, además sin pestañas ni línea
+        // de tiempo: con el teclado abierto la vista previa necesita todo el alto que quede.
+        val editing = tabIndex == 0 && b.editorBox.isVisible
+        val focus = keyboardOpen && (tabIndex == 1 || editing)
+        b.headerBlock.isVisible = !focus && !editing
         b.segTrack.isVisible = !focus
+        b.filmstrip.isVisible = !(focus && editing)
         for (child in b.senderPane.children) {
             if (child.findViewById<View>(R.id.waWebView) == null) {
                 child.isVisible = !focus && !(child === b.cardSenderHint && waLoggedIn)
@@ -1297,17 +1414,14 @@ class MainActivity : AppCompatActivity() {
     private var waZoomAppliedAt = 0L
 
     /**
-     * Pellizcar ajusta el zoom y WhatsApp Web se reorganiza al nuevo ancho (CSS zoom), así siempre encaja
+     * Pellizcar ajusta el zoom y WhatsApp Web se reorganiza al nuevo ancho (viewport), así siempre encaja
      * sin desplazarse a los lados. Sustituye al zoom nativo del WebView, que agrandaba sin reajustar.
      */
     @SuppressLint("ClickableViewAccessibility")
     private fun setupWaPinchZoom() {
         // Cargada en segundo plano (Doctor, envío) la web se mide con ancho 0: al cambiar el ancho se recalcula.
         b.waWebView.addOnLayoutChangeListener { v, l, _, r, _, ol, _, or, _ ->
-            if (r - l != or - ol && r - l > 0 && waReady) {
-                (v as WebView).evaluateJavascript("window.__wssBaseW=0", null)
-                applyWaZoom()
-            }
+            if (r - l != or - ol && r - l > 0 && waReady) applyWaZoom()
         }
         val detector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
@@ -1351,29 +1465,46 @@ class MainActivity : AppCompatActivity() {
     /** Escala nativa con la que WhatsApp Web cabe entero; el tamaño lo controla el zoom CSS. */
     private var waFitScale = 0f
 
-    /** Si el WebView se amplía solo (doble toque, foco en un campo…), vuelve a encajarlo. */
+    private var waLatestScale = 0f
+    private val waRefit = Runnable {
+        val view = b.waWebView
+        val scale = waLatestScale
+        if (waFitScale <= 0f || scale <= waFitScale * WA_SCALE_TOLERANCE) return@Runnable
+        DebugLog.d("WhatsApp Web ampliado solo ($scale); se reencaja a $waFitScale")
+        // zoomBy no hace nada con el zoom desactivado: se habilita solo para esta corrección.
+        view.settings.setSupportZoom(true)
+        view.zoomBy(waFitScale / scale)
+        view.settings.setSupportZoom(false)
+    }
+
+    /**
+     * Si el WebView se amplía solo (doble toque, foco en un campo…), vuelve a encajarlo. Se espera a que
+     * la animación de zoom termine: corregir en cada paso peleaba con ella y hacía parpadear el chat.
+     */
     private fun keepWaFitted(view: WebView, newScale: Float) {
         if (waFitScale <= 0f || newScale < waFitScale) {
             waFitScale = newScale
             return
         }
-        if (newScale <= waFitScale * WA_SCALE_TOLERANCE) return
-        DebugLog.d("WhatsApp Web ampliado solo (${newScale}); se reencaja a $waFitScale")
-        val factor = waFitScale / newScale
-        view.post {
-            // zoomBy no hace nada con el zoom desactivado: se habilita solo para esta corrección.
-            view.settings.setSupportZoom(true)
-            view.zoomBy(factor)
-            view.settings.setSupportZoom(false)
-        }
+        waLatestScale = newScale
+        view.removeCallbacks(waRefit)
+        if (newScale > waFitScale * WA_SCALE_TOLERANCE) view.postDelayed(waRefit, WA_REFIT_DELAY_MS)
     }
 
+    /**
+     * WhatsApp Web se maqueta a ~820 px / zoom con <meta viewport> y el WebView lo encaja a lo ancho.
+     * Antes se ampliaba la página con CSS zoom (×3): la lista virtualizada del chat medía mal las
+     * posiciones y montaba y desmontaba mensajes sin parar (el chat parpadeaba).
+     */
     private fun applyWaZoom() {
         if (!waReady) return
+        waFitScale = 0f // cambia el ancho: el encaje se vuelve a medir
+        val width = (WA_TARGET_CSS_WIDTH / waZoom).roundToInt()
         b.waWebView.evaluateJavascript(
-            // Si la pestaña estaba oculta el ancho es 0: no se calcula (se reintenta al cambiar de tamaño).
-            "(function(f){var w=window.__wssBaseW||(window.__wssBaseW=window.innerWidth);if(!w)return;" +
-                "document.documentElement.style.zoom=String(Math.max(1,w/$WA_TARGET_CSS_WIDTH)*f);})($waZoom)",
+            "(function(w){var m=document.querySelector('meta[name=viewport]');" +
+                "if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m);}" +
+                "var c='width='+w;if(m.content!==c)m.content=c;" +
+                "document.documentElement.style.zoom='';})($width)",
             null
         )
     }
@@ -1392,33 +1523,284 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ------------------------------------------------------------------ texto
+
+    /** Estilo del texto (todo menos las palabras, que van en el campo). */
+    private var textStyle = StickerText(text = "")
+
+    /** Estado del panel Texto; null si el sticker es importado (no se recodifica). */
+    private fun stickerText(): StickerText? {
+        if (mediaKind == StickerEngine.Kind.STICKER) return null
+        return textStyle.copy(text = b.etStickerText.text?.toString().orEmpty())
+    }
+
+    private fun updateStickerText() {
+        editor.stickerText = stickerText()
+        refreshToolDots()
+    }
+
+    private fun setupTextTool() {
+        StickerText.Font.entries.forEach { font ->
+            addChoiceChip(b.chipGroupFont, font.label, font == textStyle.font) {
+                textStyle = textStyle.copy(font = font)
+                updateStickerText()
+            }.typeface = font.typeface
+        }
+        StickerText.Style.entries.forEach { style ->
+            addChoiceChip(b.chipGroupTextStyle, style.label, style == textStyle.style) {
+                textStyle = textStyle.copy(style = style)
+                updateStickerText()
+            }
+        }
+        setupTextColors()
+
+        val pages = listOf(b.textPageEdit, b.textPageFont, b.textPageColor, b.textPageStyle)
+        b.textTabs.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) {
+                pages.forEachIndexed { i, page -> page.isVisible = i == tab.position }
+                if (tab.position == 0) focusTextField() else hideKeyboard()
+            }
+            override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) = Unit
+            override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) {
+                if (tab.position == 0) focusTextField()
+            }
+        })
+        b.etStickerText.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) = updateStickerText()
+        })
+        b.etStickerText.setOnEditorActionListener { _, _, _ ->
+            hideKeyboard()
+            true
+        }
+
+        // El texto se coloca con el dedo sobre la vista previa; tocarlo abre la herramienta.
+        b.textOverlay.onChange = { moved ->
+            textStyle = textStyle.copy(centerX = moved.centerX, centerY = moved.centerY, size = moved.size)
+            b.sliderTextSize.value = moved.size.coerceIn(b.sliderTextSize.valueFrom, b.sliderTextSize.valueTo)
+        }
+        b.sliderTextSize.value = textStyle.size
+        b.sliderTextSize.addOnChangeListener { _, value, fromUser ->
+            if (fromUser) {
+                textStyle = textStyle.copy(size = value)
+                updateStickerText()
+            }
+        }
+        b.textOverlay.onTap = {
+            if (openPanel != b.panelText) openTool(b.toolText) else selectTextTab(0)
+        }
+    }
+
+    /** Chip de elección única creado desde código (letras, estilos). */
+    private fun addChoiceChip(group: com.google.android.material.chip.ChipGroup, label: String, checked: Boolean, onPick: () -> Unit): Chip {
+        val chip = layoutInflater.inflate(R.layout.item_font_chip, group, false) as Chip
+        chip.id = View.generateViewId()
+        chip.text = label
+        chip.isChecked = checked
+        chip.setOnCheckedChangeListener { _, on -> if (on) onPick() }
+        group.addView(chip)
+        return chip
+    }
+
+    private fun setupTextColors() {
+        val names = listOf("Blanco", "Negro", "Amarillo", "Verde", "Rojo", "Azul", "Morado")
+        val density = resources.displayMetrics.density
+        val size = (34 * density).roundToInt()
+        val gap = (12 * density).roundToInt()
+        val swatches = StickerText.COLORS.mapIndexed { i, color ->
+            View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(size, size).apply { marginEnd = gap }
+                contentDescription = "Color ${names[i]}"
+                isClickable = true
+                isFocusable = true
+                tag = color
+            }.also { b.rowTextColors.addView(it) }
+        }
+        fun paint() = swatches.forEach { view ->
+            val color = view.tag as Int
+            val selected = color == textStyle.color
+            view.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(color)
+                setStroke(((if (selected) 3 else 1) * density).roundToInt(), getColor(if (selected) R.color.green_bright else R.color.stroke))
+            }
+            view.isSelected = selected
+        }
+        swatches.forEach { view ->
+            view.setOnClickListener {
+                b.root.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                textStyle = textStyle.copy(color = view.tag as Int)
+                paint()
+                updateStickerText()
+            }
+        }
+        paint()
+    }
+
+    private fun selectTextTab(index: Int) {
+        val tab = b.textTabs.getTabAt(index) ?: return
+        if (tab.isSelected) b.textTabs.selectTab(null)
+        b.textTabs.selectTab(tab)
+    }
+
+    private fun focusTextField() {
+        b.etStickerText.requestFocus()
+        b.etStickerText.setSelection(b.etStickerText.length())
+        androidx.core.view.WindowCompat.getInsetsController(window, b.etStickerText)
+            .show(androidx.core.view.WindowInsetsCompat.Type.ime())
+    }
+
+    private fun hideKeyboard() {
+        b.etStickerText.clearFocus()
+        androidx.core.view.WindowCompat.getInsetsController(window, b.etStickerText)
+            .hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+    }
+
+    // ------------------------------------------------------------------ herramientas (estilo VSCO / CapCut)
+
+    private lateinit var tools: List<Pair<MaterialButton, View>>
+    /** Panel de la herramienta abierta; null con la barra de herramientas a la vista. */
+    private var openPanel: View? = null
+
+    private val closeToolOnBack = object : androidx.activity.OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = closeTool()
+    }
+
     private fun setupTools() {
-        val tools = listOf(
+        tools = listOf(
             b.toolFrame to b.panelFrame,
             b.toolAudio to b.panelAudio,
+            b.toolText to b.panelText,
             b.toolFormat to b.panelFormat,
             b.toolPack to b.panelPack
         )
-        val active = getColor(R.color.green_bright)
-        val idle = getColor(R.color.text_muted)
-        fun select(index: Int, animate: Boolean = true) {
-            b.toolBarGlass.select(tools[index].first, animate)
-            tools.forEachIndexed { i, (button, panel) ->
-                val on = i == index
-                panel.visibility = if (on) View.VISIBLE else View.GONE
-                // Con la lupa de cristal (Android 13+) es ella la que tiñe la opción elegida.
-                val lit = on && !b.toolBarGlass.tintsSelection
-                button.setTextColor(if (lit) active else idle)
-                button.iconTint = android.content.res.ColorStateList.valueOf(if (lit) active else idle)
-            }
-        }
-        tools.forEachIndexed { i, (button, _) ->
+        tools.forEach { (button, _) ->
             button.setOnClickListener {
                 b.root.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                select(i)
+                openTool(button)
             }
         }
-        select(0, animate = false)
+        onBackPressedDispatcher.addCallback(this, closeToolOnBack)
+        styleToolStrip(null)
+    }
+
+    /**
+     * Opciones de la herramienta encima de la barra, que sigue a la vista (como CapCut): la activa se
+     * convierte en una cápsula con su nombre; tocarla otra vez la cierra.
+     */
+    private fun openTool(button: MaterialButton) {
+        val panel = tools.firstOrNull { it.first === button }?.second ?: return
+        if (openPanel === panel) return closeTool()
+        TransitionManager.beginDelayedTransition(b.editorDock, AutoTransition().setDuration(200))
+        tools.forEach { (_, p) -> p.isVisible = p === panel }
+        styleToolStrip(button)
+        b.dockDetail.isVisible = true
+        b.dockPanelScroll.scrollTo(0, 0)
+        openPanel = panel
+        closeToolOnBack.isEnabled = true
+
+        val texting = panel === b.panelText
+        b.textOverlay.editing = texting
+        updateOrientTools()
+        if (texting) selectTextTab(if (b.etStickerText.text.isNullOrBlank()) 0 else b.textTabs.selectedTabPosition.coerceAtLeast(0))
+    }
+
+    private fun closeTool() {
+        if (openPanel == null) return
+        if (openPanel === b.panelText) hideKeyboard()
+        TransitionManager.beginDelayedTransition(b.editorDock, AutoTransition().setDuration(200))
+        b.dockDetail.isVisible = false
+        styleToolStrip(null)
+        openPanel = null
+        closeToolOnBack.isEnabled = false
+        b.textOverlay.editing = false
+        updateOrientTools()
+    }
+
+    /**
+     * Barra en reposo: todas con icono y nombre debajo. Con una abierta: esa crece en cápsula (icono y
+     * nombre en línea, con la lupa de cristal) y las demás quedan solo en icono.
+     */
+    private fun styleToolStrip(active: MaterialButton?) {
+        val density = resources.displayMetrics.density
+        val idle = android.content.res.ColorStateList.valueOf(getColor(R.color.text_muted))
+        val lit = android.content.res.ColorStateList.valueOf(
+            getColor(if (b.toolBarGlass.tintsSelection) R.color.text else R.color.green_bright)
+        )
+        tools.forEach { (button, _) ->
+            val label = button.tag as? String ?: button.text.toString().also { button.tag = it }
+            val params = button.layoutParams as LinearLayout.LayoutParams
+            when {
+                active == null -> {
+                    button.text = label
+                    button.iconGravity = MaterialButton.ICON_GRAVITY_TOP
+                    button.iconPadding = (2 * density).roundToInt()
+                    button.textSize = 11f
+                    params.weight = 1f
+                }
+                button === active -> {
+                    button.text = label
+                    button.iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+                    button.iconPadding = (6 * density).roundToInt()
+                    button.textSize = 13f
+                    params.weight = ACTIVE_TOOL_WEIGHT
+                }
+                else -> {
+                    button.text = ""
+                    button.iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+                    button.iconPadding = 0
+                    params.weight = 1f
+                }
+            }
+            button.layoutParams = params
+            val tint = if (button === active) lit else idle
+            button.setTextColor(tint)
+            button.iconTint = tint
+        }
+        if (active == null) {
+            b.toolBarGlass.clearSelection()
+        } else {
+            // En cuanto la fila se maqueta con los nuevos anchos, la lupa se desliza hasta la cápsula.
+            b.toolBar.doOnNextLayout { b.toolBarGlass.select(active, animate = true) }
+        }
+        b.toolBar.post { refreshToolDots() }
+    }
+
+    /** Girar y voltear flotan sobre el vídeo solo con Encuadre abierto (y nunca en un sticker importado). */
+    private fun updateOrientTools() {
+        b.orientTools.isVisible = openPanel === b.panelFrame && mediaKind != StickerEngine.Kind.STICKER
+    }
+
+    /** Punto verde en las herramientas con cambios respecto a lo de serie. */
+    private fun refreshToolDots() {
+        if (!::tools.isInitialized || mediaUri == null) return
+        setToolDot(b.toolFrame, editor.cropArea != editor.presetCrop(false))
+        setToolDot(b.toolAudio, audioUri != null || muteAudio || syncMs != 0L)
+        setToolDot(b.toolText, !b.etStickerText.text.isNullOrBlank())
+        setToolDot(b.toolFormat, !b.chip512.isChecked || !b.chip12.isChecked)
+        setToolDot(b.toolPack, packName.isNotBlank() || publisher.isNotBlank())
+    }
+
+    private fun setToolDot(button: MaterialButton, on: Boolean) {
+        button.overlay.clear()
+        // La cápsula de la herramienta abierta ya destaca: sin punto.
+        if (!on || button.iconGravity == MaterialButton.ICON_GRAVITY_TEXT_START && button.text.isNotEmpty()) return
+        if (button.width == 0) {
+            button.post { setToolDot(button, on) }
+            return
+        }
+        val density = resources.displayMetrics.density
+        val size = (6 * density).roundToInt()
+        val left = button.width / 2 + (10 * density).roundToInt()
+        // Icono arriba (en reposo) o centrado (solo icono, con otra herramienta abierta).
+        val top = if (button.iconGravity == MaterialButton.ICON_GRAVITY_TOP) (10 * density).roundToInt()
+        else button.height / 2 - (14 * density).roundToInt()
+        button.overlay.add(android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(getColor(R.color.green_bright))
+            setBounds(left, top, left + size, top + size)
+        })
     }
 
     // ------------------------------------------------------------------ save
@@ -1496,9 +1878,13 @@ class MainActivity : AppCompatActivity() {
     private fun sendTo(destination: String, groupName: String? = null) {
         DebugLog.d("sendTo destino=$destination hayResultado=${result != null}")
         val created = result ?: return snack(
-            if (mediaUri != null) "Primero pulsa «Crear sticker» en la pestaña Crear" else "Crea un sticker primero",
+            if (mediaUri != null) "Primero pulsa «Crear» en la pestaña Crear" else "Crea un sticker primero",
             true
         )
+        // Recientes de antes del límite: WhatsApp los dejaría colgados en el chat.
+        if (created.durationMs > StickerEngine.MAX_ANIMATION_MS) {
+            return snack("Este sticker dura más de 10 s y WhatsApp no lo acepta. Vuelve a crearlo más corto.", true)
+        }
         val config = JSONObject().apply {
             put("destino", destination)
             put("forward", b.swForward.isChecked)
@@ -1663,6 +2049,8 @@ class MainActivity : AppCompatActivity() {
                     val json = JSONObject(payload)
                     val level = json.optString("level")
                     val message = json.optString("msg")
+                    // Al log, sin nombres de chats ni grupos.
+                    DebugLog.d("sender $level: ${if (message.startsWith("Grupo encontrado")) "Grupo encontrado" else message.take(120)}")
                     if (message.isNotEmpty()) setSenderStatus(message, level == "error")
                     when (level) {
                         "done" -> {
@@ -1698,8 +2086,9 @@ class MainActivity : AppCompatActivity() {
             databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
             userAgentString = DESKTOP_UA
+            // Ancho de maquetación por <meta viewport> (ver applyWaZoom) y la vista encaja ese ancho.
             loadWithOverviewMode = true
-            useWideViewPort = false
+            useWideViewPort = true
             builtInZoomControls = false // el pellizco lo gestiona setupWaPinchZoom (reajusta en vez de agrandar)
             displayZoomControls = false
             setSupportZoom(false)
@@ -1708,7 +2097,6 @@ class MainActivity : AppCompatActivity() {
             allowContentAccess = true
             cacheMode = WebSettings.LOAD_DEFAULT
         }
-        web.setInitialScale(60)
         // Que el renderer no baje de prioridad al pasar a segundo plano (vinculación, envíos).
         web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         CookieManager.getInstance().setAcceptCookie(true)
@@ -1849,23 +2237,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ------------------------------------------------------------------ sheets
-
-    private fun showPackSheet() {
-        val sheet = BottomSheetDialog(this)
-        val view = layoutInflater.inflate(R.layout.sheet_pack, null)
-        sheet.setContentView(view)
-        val nameField = view.findViewById<TextInputEditText>(R.id.etPack)
-        val authorField = view.findViewById<TextInputEditText>(R.id.etAuthor)
-        nameField.setText(packName)
-        authorField.setText(publisher)
-        view.findViewById<View>(R.id.btnSavePack).setOnClickListener {
-            packName = nameField.text?.toString()?.trim().orEmpty()
-            publisher = authorField.text?.toString()?.trim().orEmpty()
-            updatePackSummary()
-            sheet.dismiss()
-        }
-        sheet.show()
-    }
 
     private fun showHelpSheet() {
         val sheet = BottomSheetDialog(this)
@@ -2135,15 +2506,6 @@ class MainActivity : AppCompatActivity() {
         run()
     }
 
-    private fun updatePackSummary() {
-        b.tvPackSummary.text = when {
-            packName.isNotBlank() && publisher.isNotBlank() -> "$packName · $publisher"
-            packName.isNotBlank() -> packName
-            publisher.isNotBlank() -> "Autor: $publisher"
-            else -> "Opcional · sin nombre"
-        }
-    }
-
     // ------------------------------------------------------------------ utils
 
     private fun hasAudioTrack(uri: Uri): Boolean {
@@ -2249,6 +2611,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val ACTIVE_TOOL_WEIGHT = 2.2f
+        private const val SYNC_STEP_MS = 10L
+        private const val SYNC_BIG_STEP_MS = 50L
+        private const val SYNC_MAX_MS = 200L
         private const val TIKTOK_URL = "https://www.tiktok.com/@codexenmarcha"
         private const val GITHUB_URL = "https://github.com/LuigiFz/wa-sound-stickers-android"
         private const val KEY_SENT_OK = "sent_ok"
@@ -2266,6 +2632,7 @@ class MainActivity : AppCompatActivity() {
         private const val WA_ZOOM_MAX = 1.8f
         private const val WA_ZOOM_THROTTLE_MS = 80L
         /** Margen antes de considerar que el WebView se amplió por su cuenta. */
+        private const val WA_REFIT_DELAY_MS = 250L
         private const val WA_SCALE_TOLERANCE = 1.05f
         /** Cada 2 s durante ~2 min mientras no haya sesión (p. ej. vinculando). */
         private const val WA_SESSION_CHECKS = 60

@@ -97,6 +97,12 @@ class LiquidGlassBar @JvmOverloads constructor(context: Context, attrs: Attribut
         shadowPaint.setShadowLayer(10f * density, 0f, 3f * density, Color.argb(120, 0, 0, 0))
     }
 
+    /** Sin opción elegida: barra de cristal sin lupa (p. ej. herramientas en reposo). */
+    fun clearSelection() {
+        selected = null
+        invalidate()
+    }
+
     /** Lleva la lupa a [item] (una opción de la fila). */
     fun select(item: View, animate: Boolean = true) {
         selected = item

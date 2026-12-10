@@ -548,7 +548,8 @@ class EditorController(
     private val strip: FilmstripView,
     private val info: TextView,
     private val playButton: MaterialButton,
-    private val timeLabel: TextView
+    private val timeLabel: TextView,
+    private val textOverlay: StickerTextOverlay
 ) {
     private companion object {
         const val THUMBS = 10
@@ -616,6 +617,29 @@ class EditorController(
             v.scaleX = if (c.mirror) -fit else fit
             v.scaleY = fit
         }
+        placeText()
+    }
+
+    /** Texto del sticker (null o vacío: sin texto). Solo se pinta en la vista previa; el motor lo recibe aparte. */
+    var stickerText: StickerText?
+        get() = textOverlay.text
+        set(value) {
+            textOverlay.text = value
+        }
+
+    private val textArea = RectF()
+
+    /** Lleva la capa de texto al cuadrado del sticker tal como se ve (ya girado y escalado). */
+    private fun placeText() {
+        if (crop.width == 0 || !crop.layoutRects(crop.width, crop.height, orientFrame, textArea)) return
+        crop.matrix.mapRect(textArea)
+        textArea.offset(crop.left.toFloat(), crop.top.toFloat())
+        // El motor encaja el recorte en un cuadrado: el texto va sobre ese cuadrado, no sobre el recorte.
+        val half = max(textArea.width(), textArea.height()) / 2f
+        val cx = textArea.centerX()
+        val cy = textArea.centerY()
+        textArea.set(cx - half, cy - half, cx + half, cy + half)
+        textOverlay.setArea(textArea)
     }
 
     /** Recorte por defecto: el cuadrado centrado (Cuadrado) o el fotograma entero (Completo). */
@@ -665,6 +689,7 @@ class EditorController(
         // La escala de 90°/270° depende del tamaño del fotograma, que llega al maquetar.
         crop.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> showOrientation() }
         crop.onCropChanged = {
+            placeText()
             updateInfo()
             onUserCrop?.invoke()
         }
@@ -731,6 +756,14 @@ class EditorController(
     }
 
     /** Audio aparte (o null = audio del propio vídeo). */
+    /** «Sin sonido»: la vista previa también va muda. */
+    var muted = false
+        set(value) {
+            field = value
+            val volume = if (value) 0f else 1f
+            audioPlayer?.setVolume(volume, volume)
+        }
+
     fun setAudio(audioUri: Uri?) {
         if (audioUri == this.audioUri) return
         this.audioUri = audioUri
@@ -881,6 +914,7 @@ class EditorController(
             try {
                 setDataSource(context, src)
                 isLooping = false
+                if (muted) setVolume(0f, 0f)
                 setOnSeekCompleteListener { if (loopRunning.not()) onSeekDone() }
                 setOnPreparedListener {
                     audioReady = true
