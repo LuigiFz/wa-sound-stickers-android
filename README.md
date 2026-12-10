@@ -36,10 +36,12 @@ sin servidores, sin cuentas y sin telemetría.
 
 ## Características
 
-- **Editor**: vista previa en bucle con el audio exacto del sticker, línea de tiempo con asas
-  y onda de audio para recortar y encuadre **Llenar** (recorta) o **Encajar** (bordes transparentes); gira 90° y voltea en horizontal.
-- **Audio** del propio vídeo o de otro archivo, con ajuste de sincronía ±200 ms.
-- **Formato**: 512/384/256 px y 30/20/12/8 fps, ajustado automáticamente al límite de 1 MB.
+- **Editor** a pantalla completa con las herramientas abajo: vista previa en bucle con el audio exacto
+  del sticker, línea de tiempo con asas y onda de audio (tramo de hasta 10 s, el límite de WhatsApp),
+  encuadre **Cuadrado** o **Completo** (bordes transparentes); gira 90° y voltea en horizontal.
+- **Texto** sobre el sticker: 6 letras, 7 colores y 4 estilos; se mueve arrastrando y se agranda pellizcando.
+- **Audio** del propio vídeo, de otro archivo o **sin sonido** (sticker normal), con ajuste de sincronía ±200 ms.
+- **Formato**: calidad (512/384/256 px) y movimiento (8–60 fps), ajustado automáticamente al límite de 1 MB.
 - **Vista previa con sonido** del sticker terminado antes de enviarlo.
 - **Envío** al chat abierto, a ti mismo o a un grupo por nombre, desde WhatsApp Web dentro de la app.
 - **Vinculación guiada** por número de teléfono (sin escanear QR).
