@@ -305,6 +305,18 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Apóyanos -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:layout_marginBottom="8dp"
+            android:paddingStart="4dp"
+            android:text="Apóyanos"
+            android:textAppearance="@style/TextAppearance.App.Eyebrow" />
+
+        <include layout="@layout/group_support" />
+
         <!-- Por dentro (plegado): para curiosos -->
         <TextView
             android:id="@+id/rowTech"

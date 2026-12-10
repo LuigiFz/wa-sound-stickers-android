@@ -31,6 +31,7 @@ object RecentsStore {
         val audioBitrate: Int
     ) {
         val animated: Boolean get() = frames > 1
+        val hasSound: Boolean get() = audioMime.isNotEmpty()
     }
 
     private fun dir(context: Context): File =
@@ -74,7 +75,7 @@ object RecentsStore {
         val out = ArrayList<Entry>(array.length())
         for (i in 0 until array.length()) {
             val e = runCatching { fromJson(context, array.getJSONObject(i)) }.getOrNull() ?: continue
-            if (e.webp.exists() && e.audio.exists()) out.add(e)
+            if (e.webp.exists() && (!e.hasSound || e.audio.exists())) out.add(e)
         }
         return out.sortedByDescending { it.createdAt }
     }
@@ -84,7 +85,8 @@ object RecentsStore {
         val id = System.currentTimeMillis()
         val ext = if (result.audioMime.contains("mp4")) "m4a" else "ogg"
         val webp = File(dir(context), "$id.webp").apply { writeBytes(result.webp) }
-        val audio = File(dir(context), "$id.$ext").apply { writeBytes(result.audio) }
+        val audio = File(dir(context), if (result.hasSound) "$id.$ext" else "")
+        if (result.hasSound) audio.writeBytes(result.audio)
 
         val o = JSONObject().apply {
             put("id", id)
@@ -116,7 +118,7 @@ object RecentsStore {
             val item = array.getJSONObject(i)
             if (item.getLong("id") == id) {
                 File(dir(context), item.optString("webp")).delete()
-                File(dir(context), item.optString("audio")).delete()
+                item.optString("audio").takeIf { it.isNotEmpty() }?.let { File(dir(context), it).delete() }
             } else {
                 kept.put(item)
             }
@@ -127,7 +129,7 @@ object RecentsStore {
     /** Reconstruye un Result desde los archivos guardados, listo para reenviar. */
     fun toResult(entry: Entry): StickerEngine.Result = StickerEngine.Result(
         webp = entry.webp.readBytes(),
-        audio = entry.audio.readBytes(),
+        audio = if (entry.hasSound) entry.audio.readBytes() else ByteArray(0),
         audioMime = entry.audioMime,
         audioContainer = entry.audioContainer,
         side = entry.side,

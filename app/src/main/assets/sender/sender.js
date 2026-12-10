@@ -253,13 +253,13 @@
       fullWidth: CFG.side || 512,
       fullHeight: CFG.side || 512,
       isAnimated: CFG.animated !== false,
-      emojis: ["🔊"]
+      emojis: stickerAudio ? ["🔊"] : []
     };
     var MediaPrep = def("WAWebMediaPrep");
     var prepared = new MediaPrep("sticker", Promise.resolve(data));
     var result = await prepared.sendToChat({
       chat: chat,
-      options: { stickerAudio: stickerAudio }
+      options: stickerAudio ? { stickerAudio: stickerAudio } : {}
     });
     var OK = ns("WAWebSendMsgResultAction").SendMsgResult.OK;
     if (!result || result.messageSendResult !== OK) {
@@ -315,7 +315,8 @@
     var audioBytes = base64ToBytes(S.audioChunks.join(""));
     var webpBlob = new Blob([webpBytes], { type: "image/webp" });
     var audioBlob = new Blob([audioBytes], { type: CFG.audioMime || "audio/ogg; codecs=opus" });
-    report("info", "WebP " + Math.round(webpBytes.length / 1024) + " KB · audio " + Math.round(audioBytes.length / 1024) + " KB");
+    var hasSound = audioBytes.length > 0;
+    report("info", "WebP " + Math.round(webpBytes.length / 1024) + " KB · " + (hasSound ? "audio " + Math.round(audioBytes.length / 1024) + " KB" : "sin sonido"));
 
     await waitFor(function () { return typeof window.require === "function"; }, 120000, "WhatsApp Web");
     await waitFor(function () {
@@ -333,8 +334,12 @@
       throw new Error("No puedes enviar mensajes en este chat");
     }
 
-    report("progress", "Subiendo audio…");
-    var stickerAudio = await uploadAudio(audioBlob, chat, audioBytes);
+    // Sin audio: sticker normal, sin subir nada aparte.
+    var stickerAudio = null;
+    if (hasSound) {
+      report("progress", "Subiendo audio…");
+      stickerAudio = await uploadAudio(audioBlob, chat, audioBytes);
+    }
 
     report("progress", "Enviando sticker…");
     var message = await sendSticker(chat, webpBlob, stickerAudio);

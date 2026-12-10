@@ -65,6 +65,8 @@ object StickerEngine {
         /** Lo máximo alcanzable: lo pedido, limitado por los fps del original. */
         val reachableFps: Int get() = sourceFps?.let { minOf(it, requestedFps) } ?: requestedFps
         val reduced: Boolean get() = side < requestedSide || fps < reachableFps
+        /** Sin audio es un sticker normal de WhatsApp. */
+        val hasSound: Boolean get() = audio.isNotEmpty()
     }
 
     private const val SAFE_BYTES = 900_000
@@ -97,25 +99,29 @@ object StickerEngine {
         visualRotation: Int,
         syncMs: Long = 0,
         crop: Crop = Crop.FULL,
+        /** false: sin audio aparte ni pista propia, sale un sticker normal (mudo). */
+        withSound: Boolean = true,
         onProgress: (Float, String) -> Unit
     ): Result {
         require(durationMs >= 200) { "El clip es demasiado corto" }
-        DebugLog.d("create kind=$kind start=${startMs}ms dur=${durationMs}ms audioAparte=${audioUri != null} side=$side fps=$fps sync=$syncMs crop=$crop")
+        DebugLog.d("create kind=$kind start=${startMs}ms dur=${durationMs}ms audioAparte=${audioUri != null} sonido=$withSound side=$side fps=$fps sync=$syncMs crop=$crop")
 
-        onProgress(0.02f, "Preparando audio…")
-        val audioStart = ((if (audioUri == null || kind.audioTimeline) startMs else 0L) + syncMs).coerceAtLeast(0L)
-        val encodedAudio = AudioPipeline.encode(context, audioUri ?: visualUri, audioStart, durationMs)
-        DebugLog.d("audio listo: ${encodedAudio.container} ${encodedAudio.bytes.size}B ${encodedAudio.mimeType}")
-        onProgress(0.16f, "Audio ${encodedAudio.container.uppercase()} listo")
+        val encodedAudio = if (withSound) {
+            onProgress(0.02f, "Preparando audio…")
+            val audioStart = ((if (audioUri == null || kind.audioTimeline) startMs else 0L) + syncMs).coerceAtLeast(0L)
+            AudioPipeline.encode(context, audioUri ?: visualUri, audioStart, durationMs).also {
+                DebugLog.d("audio listo: ${it.container} ${it.bytes.size}B ${it.mimeType}")
+                onProgress(0.16f, "Audio ${it.container.uppercase()} listo")
+            }
+        } else null
 
-        val soundSha = Base64.encodeToString(
-            MessageDigest.getInstance("SHA-256").digest(encodedAudio.bytes),
-            Base64.NO_WRAP
-        )
+        val soundSha = encodedAudio?.let {
+            Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(it.bytes), Base64.NO_WRAP)
+        }
         val exif = buildExif(packName, publisher, soundSha)
 
         if (kind == Kind.STICKER) {
-            onProgress(0.6f, "Añadiendo el audio al sticker…")
+            onProgress(0.6f, if (withSound) "Añadiendo el audio al sticker…" else "Preparando el sticker…")
             val original = context.contentResolver.openInputStream(visualUri)?.use { it.readBytes() }
                 ?: throw IllegalStateException("No se pudo leer el sticker")
             val info = WebpMuxer.animationInfo(original)
@@ -126,10 +132,10 @@ object StickerEngine {
             DebugLog.d("sticker importado: ${info.width}x${info.height} cuadros=${info.frames} vuelta=${info.loopMs}ms bytes=${webp.size}")
             onProgress(1f, "Sticker listo")
             return Result(
-                webp = webp, audio = encodedAudio.bytes, audioMime = encodedAudio.mimeType,
-                audioContainer = encodedAudio.container, side = info.width, fps = loopFps,
-                frames = info.frames, durationMs = durationMs, seconds = encodedAudio.seconds,
-                packName = packName, publisher = publisher, audioBitrate = encodedAudio.bitrate
+                webp = webp, audio = encodedAudio?.bytes ?: ByteArray(0), audioMime = encodedAudio?.mimeType.orEmpty(),
+                audioContainer = encodedAudio?.container.orEmpty(), side = info.width, fps = loopFps,
+                frames = info.frames, durationMs = durationMs, seconds = encodedAudio?.seconds ?: 0,
+                packName = packName, publisher = publisher, audioBitrate = encodedAudio?.bitrate ?: 0
             )
         }
 
@@ -181,20 +187,20 @@ object StickerEngine {
         }
 
         onProgress(1f, "Sticker listo")
-        DebugLog.d("resultado: webp=${webp.size} audio=${encodedAudio.bytes.size} side=$workSide fps=$workFps frames=${frames.size}")
+        DebugLog.d("resultado: webp=${webp.size} audio=${encodedAudio?.bytes?.size ?: 0} side=$workSide fps=$workFps frames=${frames.size}")
         return Result(
             webp = webp,
-            audio = encodedAudio.bytes,
-            audioMime = encodedAudio.mimeType,
-            audioContainer = encodedAudio.container,
+            audio = encodedAudio?.bytes ?: ByteArray(0),
+            audioMime = encodedAudio?.mimeType.orEmpty(),
+            audioContainer = encodedAudio?.container.orEmpty(),
             side = workSide,
             fps = workFps,
             frames = frames.size,
             durationMs = durationMs,
-            seconds = encodedAudio.seconds,
+            seconds = encodedAudio?.seconds ?: 0,
             packName = packName,
             publisher = publisher,
-            audioBitrate = encodedAudio.bitrate,
+            audioBitrate = encodedAudio?.bitrate ?: 0,
             requestedSide = side,
             requestedFps = fps,
             quality = quality,
@@ -559,15 +565,17 @@ object StickerEngine {
 
     // ------------------------------------------------------------------ EXIF
 
-    private fun buildExif(packName: String, publisher: String, soundSha: String): ByteArray {
+    private fun buildExif(packName: String, publisher: String, soundSha: String?): ByteArray {
         val name = packName.trim().take(128)
         val author = publisher.trim().take(128)
         val meta = JSONObject()
         meta.put("sticker-pack-id", packId(name, author))
         if (name.isNotEmpty()) meta.put("sticker-pack-name", name)
         if (author.isNotEmpty()) meta.put("sticker-pack-publisher", author)
-        meta.put("emojis", JSONArray().put("🔊"))
-        meta.put("sound-sha256", soundSha)
+        if (soundSha != null) {
+            meta.put("emojis", JSONArray().put("🔊"))
+            meta.put("sound-sha256", soundSha)
+        }
 
         val json = meta.toString().toByteArray(Charsets.UTF_8)
         val out = ByteArray(26 + json.size)

@@ -312,6 +312,21 @@
   .final h2 { margin-top: 0; }
   .final .sub { margin: 0 auto; }
   .final .cta { justify-content: center; animation: none; }
+  .support { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; margin: 22px 0 0; font-size: 15px; }
+  .support a { display: inline-flex; align-items: center; gap: 7px; color: var(--text-dim); text-decoration: none; }
+  .support a:hover { color: var(--text); }
+  .support svg { color: var(--amber); }
+  .support a + a svg { color: var(--text); }
+
+  /* Tras pulsar Descargar: la descarga va sola, así que es el momento de pedir que nos sigan. */
+  .dl-toast { position: fixed; left: 50%; bottom: 20px; z-index: 50; width: min(440px, calc(100% - 32px)); padding: 16px 44px 16px 18px;
+    border-radius: 18px; border: 1px solid var(--border-strong); background: rgba(14, 18, 23, .94); backdrop-filter: blur(14px);
+    transform: translate(-50%, 16px); opacity: 0; visibility: hidden; transition: transform .4s var(--ease-out), opacity .3s, visibility 0s .4s; }
+  .dl-toast.show { transform: translate(-50%, 0); opacity: 1; visibility: visible; transition: transform .4s var(--ease-out), opacity .3s; }
+  .dl-toast p { margin: 0; font-size: 15px; }
+  .dl-toast .support { justify-content: flex-start; margin-top: 10px; gap: 8px 18px; font-size: 14px; }
+  .dl-toast button { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: var(--text-dim); font-size: 20px; line-height: 1; cursor: pointer; }
+  .dl-toast button:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
 
   footer { padding: 40px 0 56px; color: var(--text-dim); font-size: 13px; }
   footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; border-top: 1px solid var(--border-default); padding-top: 24px; }
@@ -589,8 +604,15 @@
       <a class="btn btn-primary beam" href="https://github.com/LuigiFz/wa-sound-stickers-android/releases/latest/download/SoundStickers.apk" download>Descargar para Android</a>
       <a class="btn btn-ghost" href="assets/sound-stickers-extension.zip" download><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Extensión para ordenador</a>
     </div>
+    <p class="support"><a href="https://github.com/LuigiFz/wa-sound-stickers-android"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>Danos una estrella en GitHub</a><a href="https://www.tiktok.com/@codexenmarcha"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.6 2h-3.4v13.4a2.9 2.9 0 1 1-2.9-2.9c.3 0 .6 0 .9.1V9.1a6.3 6.3 0 1 0 5.4 6.3V8.6a8 8 0 0 0 4.4 1.3V6.5a4.6 4.6 0 0 1-4.4-4.5z"/></svg>Síguenos en TikTok</a></p>
   </div>
 </main>
+
+<div class="dl-toast" role="status" aria-live="polite">
+  <p><strong>Descargando Sound Stickers…</strong> Mientras tanto, ¿nos echas una mano?</p>
+  <p class="support"><a href="https://github.com/LuigiFz/wa-sound-stickers-android"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>Danos una estrella en GitHub</a><a href="https://www.tiktok.com/@codexenmarcha"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.6 2h-3.4v13.4a2.9 2.9 0 1 1-2.9-2.9c.3 0 .6 0 .9.1V9.1a6.3 6.3 0 1 0 5.4 6.3V8.6a8 8 0 0 0 4.4 1.3V6.5a4.6 4.6 0 0 1-4.4-4.5z"/></svg>Síguenos en TikTok</a></p>
+  <button type="button" aria-label="Cerrar">×</button>
+</div>
 
 <footer>
   <div class="wrap">
@@ -641,6 +663,19 @@
     content.addEventListener("scroll", update, { passive: true });
     new ResizeObserver(update).observe(content);
     update();
+  });
+
+  // Aviso tras descargar el APK o la extensión.
+  var toast = document.querySelector(".dl-toast");
+  var toastTimer;
+  function hideToast() { toast.classList.remove("show"); }
+  toast.querySelector("button").addEventListener("click", hideToast);
+  document.querySelectorAll('a[href$=".apk"], a[href$=".zip"]').forEach(function (a) {
+    a.addEventListener("click", function () {
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(hideToast, 12000);
+    });
   });
 
   // Cabecera: borde al bajar.

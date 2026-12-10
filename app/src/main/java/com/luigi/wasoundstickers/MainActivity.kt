@@ -721,7 +721,8 @@ class MainActivity : AppCompatActivity() {
             contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (e: Exception) { /* no siempre es persistible */ }
 
-        val mime = contentResolver.getType(uri) ?: mimeHint ?: ""
+        // Algunos orígenes (archivos, gestores) dan un tipo genérico: entonces vale el del intent.
+        val mime = contentResolver.getType(uri)?.takeIf { it != "application/octet-stream" } ?: mimeHint ?: ""
         DebugLog.d("onMediaPicked mime=$mime uri=$uri")
         val kind = when {
             mime.startsWith("video/") -> StickerEngine.Kind.VIDEO
@@ -921,12 +922,11 @@ class MainActivity : AppCompatActivity() {
         b.tvAudioInfo.text = when {
             separate -> "Audio aparte · ${formatSeconds(audioDurationMs / 1000f)} · ${displayName(audioUri!!)}"
             mediaKind == StickerEngine.Kind.STICKER -> "Elige el audio que tendrá el sticker"
-            mediaKind == StickerEngine.Kind.IMAGE -> "Una imagen necesita audio aparte"
+            mediaKind == StickerEngine.Kind.IMAGE || mediaKind == StickerEngine.Kind.GIF ->
+                "Sin audio: saldrá un sticker normal. Elige uno para que suene"
             else -> "Audio del propio vídeo"
         }
-        b.tvAudioInfo.setTextColor(
-            getColor(if (!separate && mediaKind.audioTimeline) R.color.amber else R.color.text_muted)
-        )
+        b.tvAudioInfo.setTextColor(getColor(R.color.text_muted))
     }
 
     // ------------------------------------------------------------------ create
@@ -984,15 +984,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun createSticker(autoSend: Boolean = false) {
         val uri = mediaUri ?: return snack("Elige un vídeo, GIF o imagen primero", true)
-        if (mediaKind.audioTimeline && audioUri == null) {
-            return snack("Elige un audio en la pestaña Audio", true)
-        }
         if (mediaKind == StickerEngine.Kind.VIDEO && mediaDurationMs <= 0) {
             return snack("No se pudo leer la duración del vídeo", true)
         }
-        if (audioUri == null && !hasAudioTrack(uri)) {
-            return snack("Ese archivo no tiene audio: elige un audio aparte", true)
-        }
+        // Sin audio aparte ni pista propia se crea igual, como sticker normal.
+        val withSound = audioUri != null || (!mediaKind.audioTimeline && hasAudioTrack(uri))
 
         var durationMs = (trimDurSec * 1000).roundToInt().toLong()
         if (!mediaKind.audioTimeline) {
@@ -1046,7 +1042,8 @@ class MainActivity : AppCompatActivity() {
                         visualHeight = mediaHeight,
                         visualRotation = mediaRotation,
                         syncMs = syncMs,
-                        crop = crop
+                        crop = crop,
+                        withSound = withSound
                     ) { fraction, label ->
                         // El motor no es suspendible: cada aviso de progreso es el punto donde se para al cancelar.
                         job?.ensureActive()
@@ -1055,7 +1052,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 setBusy(false, "")
                 renderResult(created)
-                snack("Sticker creado: ${kb(created.webp.size)}", false)
+                snack("Sticker creado${if (created.hasSound) "" else " sin sonido"}: ${kb(created.webp.size)}", false)
                 if (autoSend) {
                     if (quickGroup.isEmpty()) askGroupAndSend() else sendTo("grupo", quickGroup)
                 }
@@ -1145,9 +1142,12 @@ class MainActivity : AppCompatActivity() {
         b.tvResultMeta.text =
             "${created.side}×${created.side} px · ${created.fps} fps · ${created.frames} cuadros · " +
                 formatSeconds(created.durationMs / 1000f) + reductionNote(created)
-        b.tvResultSizes.text =
+        b.tvResultSizes.text = if (created.hasSound) {
             "WebP ${kb(created.webp.size)} · ${created.audioContainer.uppercase()} ${kb(created.audio.size)} · " +
                 "${created.audioBitrate / 1000} kbps"
+        } else {
+            "WebP ${kb(created.webp.size)} · sin sonido"
+        }
 
         showAnimatedPreview(created.webp)
 
@@ -1164,6 +1164,7 @@ class MainActivity : AppCompatActivity() {
             val dir = getExternalFilesDir(null)
             if (dir != null) {
                 java.io.File(dir, "last.webp").writeBytes(created.webp)
+                if (!created.hasSound) return
                 val extension = if (created.audioMime.contains("mp4")) "m4a" else "ogg"
                 java.io.File(dir, "last.$extension").writeBytes(created.audio)
             }
@@ -1214,6 +1215,7 @@ class MainActivity : AppCompatActivity() {
             showAnimatedPreview(created.webp)
         }
         stopResultAudio()
+        if (!created.hasSound) return
         try {
             val extension = if (created.audioMime.contains("mp4")) "m4a" else "ogg"
             val file = File(cacheDir, "preview_result.$extension").apply { writeBytes(created.audio) }
@@ -1427,8 +1429,10 @@ class MainActivity : AppCompatActivity() {
             val folder = "${Environment.DIRECTORY_DOWNLOADS}/Sound Stickers"
             val base = "sticker_${System.currentTimeMillis()}"
             writeDownload("$base.webp", "image/webp", created.webp, folder)
-            val extension = if (created.audioMime.contains("mp4")) "m4a" else "ogg"
-            writeDownload("$base.$extension", created.audioMime, created.audio, folder)
+            if (created.hasSound) {
+                val extension = if (created.audioMime.contains("mp4")) "m4a" else "ogg"
+                writeDownload("$base.$extension", created.audioMime, created.audio, folder)
+            }
             snack("Guardado en Descargas/Sound Stickers", false)
         } catch (e: Exception) {
             snack("No se pudo guardar: ${e.message}", true)
@@ -1667,6 +1671,7 @@ class MainActivity : AppCompatActivity() {
                             b.btnSendSelf.isEnabled = true
                             b.btnSendGroup.isEnabled = true
                             snack("Sticker enviado. Aparecerá en tu WhatsApp.", false, "Abrir") { openWhatsApp() }
+                            maybeAskSupport()
                         }
                         "error" -> {
                             sending = false
@@ -1875,6 +1880,7 @@ class MainActivity : AppCompatActivity() {
             sheet.dismiss()
             confirmUnlink()
         }
+        bindSupportRows(view) { sheet.dismiss() }
         val updates = view.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.swUpdates)
         updates.isChecked = UpdateChecker.isEnabled(this)
         updates.setOnCheckedChangeListener { _, on -> UpdateChecker.setEnabled(this, on) }
@@ -1913,6 +1919,31 @@ class MainActivity : AppCompatActivity() {
         sheet.show()
     }
 
+    private fun bindSupportRows(root: View, onOpen: () -> Unit) {
+        root.findViewById<View>(R.id.btnTiktok).setOnClickListener { onOpen(); openUrl(TIKTOK_URL) }
+        root.findViewById<View>(R.id.btnStar).setOnClickListener { onOpen(); openUrl(GITHUB_URL) }
+    }
+
+    /** Tras el tercer envío correcto, una sola vez, pide seguir en TikTok o dar estrella. */
+    private fun maybeAskSupport() {
+        val prefs = getSharedPreferences("wss", MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_SUPPORT_ASKED, false)) return
+        val sent = prefs.getInt(KEY_SENT_OK, 0) + 1
+        val ask = sent >= SUPPORT_ASK_AFTER_SENDS
+        prefs.edit().putInt(KEY_SENT_OK, sent).putBoolean(KEY_SUPPORT_ASKED, ask).apply()
+        if (!ask) return
+        // Tras el aviso de «Sticker enviado», para no taparlo.
+        b.root.postDelayed({
+            if (isFinishing || isDestroyed) return@postDelayed
+            val sheet = BottomSheetDialog(this)
+            val view = layoutInflater.inflate(R.layout.sheet_support, null)
+            sheet.setContentView(view)
+            bindSupportRows(view) { sheet.dismiss() }
+            view.findViewById<View>(R.id.btnSupportLater).setOnClickListener { sheet.dismiss() }
+            sheet.show()
+        }, SUPPORT_ASK_DELAY_MS)
+    }
+
     private fun showRecentsSheet() {
         val sheet = BottomSheetDialog(this)
         val view = layoutInflater.inflate(R.layout.sheet_recents, null)
@@ -1938,7 +1969,7 @@ class MainActivity : AppCompatActivity() {
                     "${entry.side}×${entry.side} · ${formatSeconds(entry.durationMs / 1000f)}" +
                         if (entry.animated) " · ${entry.frames} cuadros" else " · fijo"
                 row.findViewById<TextView>(R.id.tvRecentSub).text =
-                    "${entry.audioContainer.uppercase()} · ${entry.seconds}s"
+                    if (entry.hasSound) "${entry.audioContainer.uppercase()} · ${entry.seconds}s" else "Sin sonido"
                 row.findViewById<MaterialButton>(R.id.btnReenviar).setOnClickListener {
                     renderResult(RecentsStore.toResult(entry), persist = false)
                     selectTab(0)
@@ -2218,6 +2249,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val TIKTOK_URL = "https://www.tiktok.com/@codexenmarcha"
+        private const val GITHUB_URL = "https://github.com/LuigiFz/wa-sound-stickers-android"
+        private const val KEY_SENT_OK = "sent_ok"
+        private const val KEY_SUPPORT_ASKED = "support_asked"
+        private const val SUPPORT_ASK_AFTER_SENDS = 3
+        private const val SUPPORT_ASK_DELAY_MS = 2500L
         private const val DESKTOP_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
