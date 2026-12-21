@@ -40,7 +40,9 @@ sin servidores, sin cuentas y sin telemetría.
   del sticker, línea de tiempo con asas y onda de audio (tramo de hasta 10 s, el límite de WhatsApp),
   encuadre **Cuadrado** o **Completo** (bordes transparentes); gira 90° y voltea en horizontal.
 - **Texto** sobre el sticker: 6 letras, 7 colores y 4 estilos; se mueve arrastrando y se agranda pellizcando.
-- **Audio** del propio vídeo, de otro archivo o **sin sonido** (sticker normal), con ajuste de sincronía ±200 ms.
+- **Audio** del propio vídeo, **tu voz grabada**, otro archivo o **sin sonido** (sticker normal), con ajuste de sincronía ±200 ms.
+- **Efectos de voz**: Ardilla, Grave, Robot y Eco; se oyen en la vista previa tal como saldrán.
+- **En español, inglés y portugués**, según el idioma del teléfono.
 - **Formato**: calidad (512/384/256 px) y movimiento (8–60 fps), ajustado automáticamente al límite de 1 MB.
 - **Vista previa con sonido** del sticker terminado antes de enviarlo.
 - **Envío** al chat abierto, a ti mismo o a un grupo por nombre, desde WhatsApp Web dentro de la app.
@@ -133,6 +135,8 @@ app/src/main/java/com/luigi/wasoundstickers/
   StickerEngine.kt         orquestador: audio + cuadros + EXIF + WebP
   SequentialDecoder.kt     decodificación de vídeo de una pasada (MediaCodec)
   AudioPipeline.kt         audio → mono 48 kHz → Opus/AAC
+  VoiceRecorder.kt         grabación de voz con el micrófono
+  VoiceFx.kt               efectos de voz
   WebpMuxer.kt             contenedor WebP animado
   OggMuxer.kt              contenedor Ogg/Opus
   SenderInjector.kt        pasa el sticker al WebView
@@ -149,13 +153,16 @@ docs/                                  protocolo, hoja de ruta y notas de versi�
 - El envío depende de módulos internos de WhatsApp Web y puede dejar de funcionar si cambian.
 - El sticker con sonido es un mensaje, no un pack: no se añade a la galería de stickers.
 - Compartir fuera de WhatsApp Web envía solo el WebP, sin audio.
-- La app está solo en español.
+- La web y la extensión de escritorio están solo en español.
 
 ## Privacidad
 
 Sound Stickers no recoge ni envía datos a ningún servidor propio. Los vídeos se procesan en el
 teléfono y los stickers solo salen hacia WhatsApp, desde tu propia sesión. El número de teléfono
 que escribes para vincular se guarda únicamente en el dispositivo.
+
+El micrófono solo se usa mientras grabas tu voz para un sticker. La grabación se queda en el teléfono
+hasta que envías el sticker, y WhatsApp Web no recibe acceso al micrófono dentro de la app.
 
 Para avisarte de versiones nuevas, la app consulta al abrirse (o cuando pulsas «Buscar
 actualizaciones» en Ayuda) la lista pública de Releases de este repositorio en GitHub. Solo lee esa
