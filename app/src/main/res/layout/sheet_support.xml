@@ -20,14 +20,14 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Tres stickers enviados"
+        android:text="@string/three_sent"
         android:textAppearance="@style/TextAppearance.App.Eyebrow" />
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
-        android:text="¿Te está gustando?"
+        android:text="@string/liking_it"
         android:textAppearance="@style/TextAppearance.App.Title"
         android:textSize="24sp" />
 
@@ -36,7 +36,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:layout_marginBottom="18dp"
-        android:text="Sound Stickers es gratis y lo hace una sola persona. Seguirnos en TikTok o dar una estrella en GitHub ayuda a que más gente lo encuentre. Solo te lo pedimos esta vez."
+        android:text="@string/support_body"
         android:textAppearance="@style/TextAppearance.App.Body" />
 
     <include
@@ -49,6 +49,6 @@
         android:layout_width="match_parent"
         android:layout_height="54dp"
         android:layout_marginTop="12dp"
-        android:text="Ahora no"
+        android:text="@string/not_now"
         android:textColor="@color/text_muted" />
 </LinearLayout>

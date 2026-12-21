@@ -20,7 +20,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Recientes"
+            android:text="@string/recents"
             android:textAppearance="@style/TextAppearance.App.Section" />
 
         <TextView
@@ -28,7 +28,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:text="Aún no has creado ningún sticker. Los últimos 20 aparecerán aquí para reenviarlos."
+            android:text="@string/recents_empty"
             android:textAppearance="@style/TextAppearance.App.Body"
             android:visibility="gone" />
 
@@ -45,6 +45,6 @@
             android:layout_width="match_parent"
             android:layout_height="54dp"
             android:layout_marginTop="20dp"
-            android:text="Cerrar" />
+            android:text="@string/close" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

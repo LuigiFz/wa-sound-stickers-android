@@ -1,5 +1,6 @@
 package com.luigi.wasoundstickers
 
+import androidx.annotation.StringRes
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -28,22 +29,22 @@ data class StickerText(
     val size: Float = DEFAULT_SIZE
 ) {
     /** Familias del sistema: sin descargar ni empaquetar fuentes. Si falta una, Android usa la normal. */
-    enum class Font(val label: String, private val family: String, private val weight: Int) {
-        BLOCK("Bloque", "sans-serif-black", Typeface.NORMAL),
-        CLASSIC("Clásica", "serif", Typeface.BOLD),
-        NARROW("Estrecha", "sans-serif-condensed", Typeface.BOLD),
-        TYPEWRITER("Máquina", "monospace", Typeface.BOLD),
-        SCRIPT("Manuscrita", "cursive", Typeface.BOLD),
-        COMIC("Cómic", "casual", Typeface.BOLD);
+    enum class Font(@StringRes val label: Int, private val family: String, private val weight: Int) {
+        BLOCK(R.string.font_block, "sans-serif-black", Typeface.NORMAL),
+        CLASSIC(R.string.font_classic, "serif", Typeface.BOLD),
+        NARROW(R.string.font_narrow, "sans-serif-condensed", Typeface.BOLD),
+        TYPEWRITER(R.string.font_typewriter, "monospace", Typeface.BOLD),
+        SCRIPT(R.string.font_script, "cursive", Typeface.BOLD),
+        COMIC(R.string.font_comic, "casual", Typeface.BOLD);
 
         val typeface: Typeface get() = Typeface.create(family, weight)
     }
 
-    enum class Style(val label: String) {
-        OUTLINE("Contorno"),
-        BOX("Fondo"),
-        SHADOW("Sombra"),
-        PLAIN("Simple")
+    enum class Style(@StringRes val label: Int) {
+        OUTLINE(R.string.style_outline),
+        BOX(R.string.style_box),
+        SHADOW(R.string.style_shadow),
+        PLAIN(R.string.style_plain)
     }
 
     val isEmpty: Boolean get() = text.isBlank()

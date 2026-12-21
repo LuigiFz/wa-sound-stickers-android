@@ -72,12 +72,14 @@ class StickerTextOverlay @JvmOverloads constructor(context: Context, attrs: Attr
         invalidate()
     }
 
+    private val placeholderText = context.getString(R.string.type_your_text)
+
     /** Lo que se ve: el texto, o una muestra mientras se edita vacío. */
     private fun shown(): StickerText? {
         val t = text ?: return null
         return when {
             !t.isEmpty -> t
-            editing -> t.copy(text = PLACEHOLDER)
+            editing -> t.copy(text = placeholderText)
             else -> null
         }
     }
@@ -154,14 +156,13 @@ class StickerTextOverlay @JvmOverloads constructor(context: Context, attrs: Attr
 
     /** Ajusta el centro a donde de verdad queda el texto (no se sale del sticker) y avisa. */
     private fun publish(next: StickerText) {
-        val shownNext = if (next.isEmpty) next.copy(text = PLACEHOLDER) else next
+        val shownNext = if (next.isEmpty) next.copy(text = placeholderText) else next
         val fitted = shownNext.bounds(1f)?.let { next.copy(centerX = it.centerX(), centerY = it.centerY()) } ?: next
         text = fitted
         onChange?.invoke(fitted)
     }
 
     private companion object {
-        const val PLACEHOLDER = "Escribe tu texto"
         const val PLACEHOLDER_ALPHA = 140
     }
 }

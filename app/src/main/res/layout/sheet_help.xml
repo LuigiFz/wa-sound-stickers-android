@@ -25,14 +25,14 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Cómo funciona"
+            android:text="@string/how_it_works"
             android:textAppearance="@style/TextAppearance.App.Eyebrow" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="Tres pasos y tu sticker suena"
+            android:text="@string/three_steps"
             android:textAppearance="@style/TextAppearance.App.Title"
             android:textSize="24sp" />
 
@@ -62,14 +62,14 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="1 · Elige un vídeo, GIF o imagen"
+                    android:text="@string/help_step1"
                     android:textAppearance="@style/TextAppearance.App.Section" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="O compártelo desde WhatsApp o la galería con Compartir → Sound Stickers."
+                    android:text="@string/pick_hint"
                     android:textAppearance="@style/TextAppearance.App.Body" />
             </LinearLayout>
         </LinearLayout>
@@ -100,14 +100,14 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="2 · Recorta y ajusta"
+                    android:text="@string/help_step2"
                     android:textAppearance="@style/TextAppearance.App.Section" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="El tramo, el encuadre, el audio y el tamaño. Se crea en tu móvil: no se sube nada."
+                    android:text="@string/help_step2_body"
                     android:textAppearance="@style/TextAppearance.App.Body" />
             </LinearLayout>
         </LinearLayout>
@@ -138,14 +138,14 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="3 · Envíalo"
+                    android:text="@string/help_step3"
                     android:textAppearance="@style/TextAppearance.App.Section" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Vincula tu WhatsApp una vez, abre un chat y pulsa Enviar. Desde WhatsApp puedes reenviarlo con su sonido."
+                    android:text="@string/help_step3_body"
                     android:textAppearance="@style/TextAppearance.App.Body" />
             </LinearLayout>
         </LinearLayout>
@@ -177,7 +177,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:fontFamily="sans-serif-medium"
-                    android:text="App no oficial"
+                    android:text="@string/unofficial"
                     android:textColor="@color/amber"
                     android:textSize="15sp" />
             </LinearLayout>
@@ -186,7 +186,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="No está afiliada a WhatsApp ni a Meta. Envía con funciones internas de WhatsApp Web, así que WhatsApp podría limitar o suspender tu cuenta, y puede dejar de funcionar si WhatsApp cambia. Úsala con moderación y solo para uso personal."
+                android:text="@string/help_unofficial"
                 android:textAppearance="@style/TextAppearance.App.Body" />
         </LinearLayout>
 
@@ -215,7 +215,7 @@
                 android:gravity="center_vertical"
                 android:paddingStart="16dp"
                 android:paddingEnd="12dp"
-                android:text="Vincular o ver la introducción"
+                android:text="@string/link_or_intro"
                 android:textColor="@color/text"
                 android:textSize="15sp"
                 app:drawableEndCompat="@drawable/ic_arrow"
@@ -237,7 +237,7 @@
                 android:gravity="center_vertical"
                 android:paddingStart="16dp"
                 android:paddingEnd="12dp"
-                android:text="Desvincular WhatsApp"
+                android:text="@string/unlink_wa"
                 android:textColor="@color/danger"
                 android:textSize="15sp"
                 app:drawableStartCompat="@drawable/ic_link_off"
@@ -267,7 +267,7 @@
                 android:minHeight="54dp"
                 android:paddingStart="16dp"
                 android:paddingEnd="12dp"
-                android:text="Avisarme de versiones nuevas"
+                android:text="@string/notify_updates"
                 android:textColor="@color/text"
                 android:textSize="15sp" />
 
@@ -300,7 +300,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="40dp"
                     android:minHeight="40dp"
-                    android:text="Buscar actualizaciones"
+                    android:text="@string/check_updates"
                     android:textSize="13sp" />
             </LinearLayout>
         </LinearLayout>
@@ -312,7 +312,7 @@
             android:layout_marginTop="20dp"
             android:layout_marginBottom="8dp"
             android:paddingStart="4dp"
-            android:text="Apóyanos"
+            android:text="@string/support_us"
             android:textAppearance="@style/TextAppearance.App.Eyebrow" />
 
         <include layout="@layout/group_support" />
@@ -327,7 +327,7 @@
             android:gravity="center_vertical"
             android:paddingStart="4dp"
             android:paddingEnd="4dp"
-            android:text="Cómo funciona por dentro"
+            android:text="@string/how_inside"
             android:textColor="@color/text_muted"
             android:textSize="14sp"
             app:drawableEndCompat="@drawable/ic_arrow"
@@ -339,7 +339,7 @@
             android:layout_height="wrap_content"
             android:paddingStart="4dp"
             android:paddingEnd="4dp"
-            android:text="Un sticker con sonido son dos archivos en un mismo mensaje: un WebP animado y un audio Ogg/Opus (hasta 1 MB cada uno). El WebP lleva en su EXIF el SHA-256 del audio, y WhatsApp Web los sube juntos como audioStickerMessage. Todo se codifica en el móvil; el envío usa tu sesión de WhatsApp Web dentro de la app."
+            android:text="@string/tech_body"
             android:textAppearance="@style/TextAppearance.App.Body"
             android:visibility="gone" />
 
@@ -349,6 +349,6 @@
             android:layout_width="match_parent"
             android:layout_height="54dp"
             android:layout_marginTop="16dp"
-            android:text="Entendido" />
+            android:text="@string/got_it" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

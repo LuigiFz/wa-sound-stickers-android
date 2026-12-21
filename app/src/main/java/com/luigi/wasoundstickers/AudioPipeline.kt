@@ -34,9 +34,11 @@ object AudioPipeline {
     private const val MAX_AUDIO_BYTES = 1_000_000
     private const val PRE_SKIP = 312
 
-    fun encode(context: Context, uri: Uri, startMs: Long, durationMs: Long): Encoded {
-        DebugLog.d("audio: decode uri=$uri start=${startMs}ms dur=${durationMs}ms")
-        val pcm = decodeMono48k(context, uri, startMs, durationMs)
+    fun encode(
+        context: Context, uri: Uri, startMs: Long, durationMs: Long, fx: VoiceFx = VoiceFx.NONE
+    ): Encoded {
+        DebugLog.d("audio: decode uri=$uri start=${startMs}ms dur=${durationMs}ms efecto=$fx")
+        val pcm = fadeEdges(fx.apply(decodeMono48k(context, uri, startMs, durationMs), SAMPLE_RATE))
         DebugLog.d("audio: pcm samples=${pcm.size}")
         var bitrate = bitrateFor(durationMs)
         val seconds = max(1, (durationMs / 1000.0).roundToInt())
@@ -51,7 +53,7 @@ object AudioPipeline {
                 ogg = OggMuxer.buildOpus(packets, PRE_SKIP, pcm.size.toLong())
             }
             if (ogg.size > MAX_AUDIO_BYTES) {
-                throw IllegalStateException("El audio supera 1 MB")
+                throw IllegalStateException(context.getString(R.string.audio_over_1mb))
             }
             DebugLog.d("audio: Ogg ${ogg.size}B bitrate=$bitrate")
             return Encoded(ogg, "audio/ogg; codecs=opus", seconds, bitrate, "ogg")
@@ -68,7 +70,7 @@ object AudioPipeline {
             m4a = encodeAacToM4a(context, pcm, aacBitrate)
         }
         if (m4a.size > MAX_AUDIO_BYTES) {
-            throw IllegalStateException("El audio supera 1 MB", opusFailure)
+            throw IllegalStateException(context.getString(R.string.audio_over_1mb), opusFailure)
         }
         DebugLog.d("audio: AAC ${m4a.size}B")
         return Encoded(m4a, "audio/mp4", seconds, aacBitrate, "m4a")
@@ -125,7 +127,7 @@ object AudioPipeline {
         }
         if (trackIndex < 0 || inputFormat == null) {
             extractor.release()
-            throw IllegalStateException("El archivo no tiene pista de audio")
+            throw IllegalStateException(context.getString(R.string.no_audio_track))
         }
 
         extractor.selectTrack(trackIndex)
@@ -216,7 +218,7 @@ object AudioPipeline {
         }
 
         if (mono.size == 0) {
-            throw IllegalStateException("No se pudo decodificar audio en ese tramo")
+            throw IllegalStateException(context.getString(R.string.audio_segment_failed))
         }
 
         val source = mono.toArray()
@@ -236,14 +238,18 @@ object AudioPipeline {
             }
         }
 
-        // Fundido de 8 ms en los bordes para evitar clics.
-        val fade = min(384, targetSamples / 2)
+        return resampled
+    }
+
+    /** Fundido de 8 ms en los bordes para evitar clics. */
+    private fun fadeEdges(pcm: FloatArray): FloatArray {
+        val fade = min(384, pcm.size / 2)
         for (i in 0 until fade) {
             val gain = i / fade.toFloat()
-            resampled[i] *= gain
-            resampled[targetSamples - 1 - i] *= gain
+            pcm[i] *= gain
+            pcm[pcm.size - 1 - i] *= gain
         }
-        return resampled
+        return pcm
     }
 
     private fun appendPcm(

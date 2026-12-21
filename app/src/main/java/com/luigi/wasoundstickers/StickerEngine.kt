@@ -107,20 +107,21 @@ object StickerEngine {
         crop: Crop = Crop.FULL,
         /** false: sin audio aparte ni pista propia, sale un sticker normal (mudo). */
         withSound: Boolean = true,
+        voiceFx: VoiceFx = VoiceFx.NONE,
         /** Texto encima de cada cuadro; no aplica a un sticker importado (no se recodifica). */
         text: StickerText? = null,
         onProgress: (Float, String) -> Unit
     ): Result {
-        require(durationMs >= 200) { "El clip es demasiado corto" }
-        require(durationMs <= MAX_ANIMATION_MS) { "WhatsApp solo admite stickers de hasta 10 s" }
+        require(durationMs >= 200) { context.getString(R.string.clip_too_short) }
+        require(durationMs <= MAX_ANIMATION_MS) { context.getString(R.string.max_10s) }
         DebugLog.d("create kind=$kind start=${startMs}ms dur=${durationMs}ms audioAparte=${audioUri != null} sonido=$withSound texto=${text?.takeUnless { it.isEmpty }?.let { "${it.font}/${it.style}" }} side=$side fps=$fps sync=$syncMs crop=$crop")
 
         val encodedAudio = if (withSound) {
-            onProgress(0.02f, "Preparando audio…")
+            onProgress(0.02f, context.getString(R.string.preparing_audio))
             val audioStart = ((if (audioUri == null || kind.audioTimeline) startMs else 0L) + syncMs).coerceAtLeast(0L)
-            AudioPipeline.encode(context, audioUri ?: visualUri, audioStart, durationMs).also {
+            AudioPipeline.encode(context, audioUri ?: visualUri, audioStart, durationMs, voiceFx).also {
                 DebugLog.d("audio listo: ${it.container} ${it.bytes.size}B ${it.mimeType}")
-                onProgress(0.16f, "Audio ${it.container.uppercase()} listo")
+                onProgress(0.16f, context.getString(R.string.audio_ready, it.container.uppercase()))
             }
         } else null
 
@@ -130,17 +131,17 @@ object StickerEngine {
         val exif = buildExif(packName, publisher, soundSha)
 
         if (kind == Kind.STICKER) {
-            onProgress(0.6f, if (withSound) "Añadiendo el audio al sticker…" else "Preparando el sticker…")
+            onProgress(0.6f, if (withSound) context.getString(R.string.adding_audio) else context.getString(R.string.preparing_sticker))
             val original = context.contentResolver.openInputStream(visualUri)?.use { it.readBytes() }
-                ?: throw IllegalStateException("No se pudo leer el sticker")
+                ?: throw IllegalStateException(context.getString(R.string.sticker_read_failed))
             val info = WebpMuxer.animationInfo(original)
-                ?: throw IllegalStateException("Ese archivo no es un sticker animado")
-            if (info.loopMs > MAX_ANIMATION_MS) throw IllegalStateException("Ese sticker dura más de 10 s: WhatsApp no lo enviaría")
+                ?: throw IllegalStateException(context.getString(R.string.not_animated_sticker))
+            if (info.loopMs > MAX_ANIMATION_MS) throw IllegalStateException(context.getString(R.string.import_too_long))
             val webp = WebpMuxer.replaceExif(original, exif)
-            if (webp.size > MAX_STICKER_BYTES) throw IllegalStateException("El sticker pasa de 1 MB")
+            if (webp.size > MAX_STICKER_BYTES) throw IllegalStateException(context.getString(R.string.over_1mb))
             val loopFps = (info.frames * 1000.0 / info.loopMs.coerceAtLeast(1)).roundToInt().coerceAtLeast(1)
             DebugLog.d("sticker importado: ${info.width}x${info.height} cuadros=${info.frames} vuelta=${info.loopMs}ms bytes=${webp.size}")
-            onProgress(1f, "Sticker listo")
+            onProgress(1f, context.getString(R.string.sticker_ready))
             return Result(
                 webp = webp, audio = encodedAudio?.bytes ?: ByteArray(0), audioMime = encodedAudio?.mimeType.orEmpty(),
                 audioContainer = encodedAudio?.container.orEmpty(), side = info.width, fps = loopFps,
@@ -170,15 +171,15 @@ object StickerEngine {
             val label = when {
                 quality > MIN_QUALITY -> {
                     quality = max(MIN_QUALITY, quality - QUALITY_STEP)
-                    "Ajustando calidad…"
+                    context.getString(R.string.adjusting_quality)
                 }
                 kind != Kind.IMAGE && frames.size > 2 && workFps > FPS_STEPS.last() -> {
                     workFps = nextFps(workFps, ratio)
-                    "Bajando a $workFps fps para no pasar de 1 MB…"
+                    context.getString(R.string.lowering_fps, workFps)
                 }
                 workSide > SIDE_STEPS.last() -> {
                     workSide = SIDE_STEPS.first { it < workSide }
-                    "Reduciendo a ${workSide}px…"
+                    context.getString(R.string.lowering_side, workSide)
                 }
                 else -> break
             }
@@ -193,10 +194,10 @@ object StickerEngine {
         }
 
         if (webp.size > MAX_STICKER_BYTES) {
-            throw IllegalStateException("El sticker pasa de 1 MB. Recorta el clip o elige 256 px.")
+            throw IllegalStateException(context.getString(R.string.over_1mb_hint))
         }
 
-        onProgress(1f, "Sticker listo")
+        onProgress(1f, context.getString(R.string.sticker_ready))
         DebugLog.d("resultado: webp=${webp.size} audio=${encodedAudio?.bytes?.size ?: 0} side=$workSide fps=$workFps frames=${frames.size}")
         return Result(
             webp = webp,
@@ -302,7 +303,7 @@ object StickerEngine {
                             if (rotated !== bitmap) rotated.recycle()
                             onProgress(
                                 0.16f + 0.72f * frames.size.coerceAtMost(count) / count,
-                                "Cuadro ${frames.size} de $count"
+                                context.getString(R.string.frame_of, frames.size, count)
                             )
                             true
                         }
@@ -341,7 +342,7 @@ object StickerEngine {
                             encoded[index] = encodeFrame(squared, quality, text)
                             if (squared !== rotated) squared.recycle()
                             if (rotated !== bitmap) rotated.recycle()
-                            onProgress(0.16f + 0.72f * (index + 1) / count, "Cuadro ${index + 1} de $count")
+                            onProgress(0.16f + 0.72f * (index + 1) / count, context.getString(R.string.frame_of, index + 1, count))
                         }
                         if (produced == count && encoded.all { it != null }) {
                             encoded.forEach { frames.add(WebpMuxer.Frame(it!!, frameDuration)) }
@@ -367,7 +368,7 @@ object StickerEngine {
                             val timeUs = (startMs + ((i + 0.5) * durationMs / count).toLong()) * 1000
                             retrieverFrame(retriever, timeUs, requestW, requestH, rotation, safeW, safeH, side, crop, quality, text)
                                 ?.let { frames.add(WebpMuxer.Frame(it, frameDuration)) }
-                            onProgress(0.16f + 0.72f * (i + 1) / count, "Cuadro ${i + 1} de $count")
+                            onProgress(0.16f + 0.72f * (i + 1) / count, context.getString(R.string.frame_of, i + 1, count))
                         }
                     } finally {
                         retriever.release()
@@ -377,9 +378,9 @@ object StickerEngine {
 
             Kind.GIF -> {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: throw IllegalStateException("No se pudo leer el GIF")
+                    ?: throw IllegalStateException(context.getString(R.string.gif_read_failed))
                 val movie = Movie.decodeByteArray(bytes, 0, bytes.size)
-                    ?: throw IllegalStateException("Este GIF no es compatible")
+                    ?: throw IllegalStateException(context.getString(R.string.gif_unsupported))
                 val gifDuration = movie.duration().coerceAtLeast(1)
                 val movieW = movie.width().coerceAtLeast(1)
                 val movieH = movie.height().coerceAtLeast(1)
@@ -400,7 +401,7 @@ object StickerEngine {
                     movie.draw(canvas, 0f, 0f)
                     canvas.restore()
                     frames.add(WebpMuxer.Frame(encodeFrame(bitmap, quality, text), frameDuration))
-                    onProgress(0.16f + 0.72f * (i + 1) / count, "Cuadro ${i + 1} de $count")
+                    onProgress(0.16f + 0.72f * (i + 1) / count, context.getString(R.string.frame_of, i + 1, count))
                 }
                 bitmap.recycle()
             }
@@ -412,13 +413,13 @@ object StickerEngine {
                 frames.add(WebpMuxer.Frame(encodeFrame(squared, quality, text), frameDuration))
                 if (squared !== bitmap) squared.recycle()
                 bitmap.recycle()
-                onProgress(0.88f, "Imagen lista")
+                onProgress(0.88f, context.getString(R.string.image_ready))
             }
 
             Kind.STICKER -> Unit // descartado por el check de arriba
         }
 
-        if (frames.isEmpty()) throw IllegalStateException("No se pudo extraer ningún cuadro")
+        if (frames.isEmpty()) throw IllegalStateException(context.getString(R.string.no_frames))
         if (kind == Kind.IMAGE) return frames
 
         val perFrame = max(10, (durationMs / frames.size).toInt())
@@ -449,7 +450,7 @@ object StickerEngine {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-            throw IllegalStateException("No se pudo leer la imagen")
+            throw IllegalStateException(context.getString(R.string.image_read_failed))
         }
         var sample = 1
         val maxDimension = max(bounds.outWidth, bounds.outHeight)
@@ -460,7 +461,7 @@ object StickerEngine {
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         return resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-            ?: throw IllegalStateException("No se pudo leer la imagen")
+            ?: throw IllegalStateException(context.getString(R.string.image_read_failed))
     }
 
     /** Un cuadro del vídeo ya orientado, cuadrado y codificado; null si el retriever no lo da. */

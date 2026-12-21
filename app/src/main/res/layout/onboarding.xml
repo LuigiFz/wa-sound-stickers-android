@@ -55,7 +55,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
-                android:text="Paso 1 de 3"
+                android:text="1 / 3"
                 android:textAppearance="@style/TextAppearance.App.Eyebrow" />
         </LinearLayout>
 
@@ -72,21 +72,21 @@
                 android:layout_height="88dp"
                 android:layout_marginTop="8dp"
                 android:layout_marginBottom="8dp"
-                android:contentDescription="Logo de Sound Stickers"
+                android:contentDescription="@string/logo_cd"
                 android:src="@mipmap/ic_launcher" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Stickers con voz, hechos en tu móvil"
+                android:text="@string/tagline"
                 android:textAppearance="@style/TextAppearance.App.Title" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
-                android:text="Convierte un vídeo, GIF o imagen en un sticker de WhatsApp que suena al tocarlo.\n\nTodo se procesa en tu teléfono: nada se sube a ningún servidor. Para enviarlo usamos tu propia sesión de WhatsApp Web dentro de la app."
+                android:text="@string/ob_intro"
                 android:textAppearance="@style/TextAppearance.App.Body" />
 
             <!-- Aviso de riesgo: hay que aceptarlo para continuar -->
@@ -115,7 +115,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
-                        android:text="Antes de empezar"
+                        android:text="@string/before_start"
                         android:textColor="@color/amber"
                         android:textSize="15sp"
                         android:fontFamily="sans-serif-medium" />
@@ -125,7 +125,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="Esta app no es oficial ni está afiliada a WhatsApp. Para enviar stickers con sonido usa tu sesión de WhatsApp Web con funciones internas que no son públicas.\n\nWhatsApp podría considerarlo contrario a sus condiciones y limitar o suspender tu cuenta. Úsala bajo tu responsabilidad y con moderación."
+                    android:text="@string/ob_risk"
                     android:textAppearance="@style/TextAppearance.App.Body" />
 
                 <com.google.android.material.checkbox.MaterialCheckBox
@@ -134,7 +134,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:minHeight="48dp"
-                    android:text="Entiendo el riesgo y quiero continuar"
+                    android:text="@string/accept_risk"
                     android:textColor="@color/text" />
             </LinearLayout>
 
@@ -145,7 +145,7 @@
                 android:layout_height="54dp"
                 android:layout_marginTop="20dp"
                 android:enabled="false"
-                android:text="Empezar" />
+                android:text="@string/start" />
         </LinearLayout>
 
         <!-- Paso 2: vincular WhatsApp -->
@@ -160,7 +160,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Vincula tu WhatsApp"
+                android:text="@string/link_your_wa"
                 android:textAppearance="@style/TextAppearance.App.Title" />
 
             <TextView
@@ -168,7 +168,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
-                android:text="Elige tu país y escribe tu número de WhatsApp. Te daremos un código de 8 caracteres para introducirlo en WhatsApp. Solo se hace una vez."
+                android:text="@string/ob_link_intro"
                 android:textAppearance="@style/TextAppearance.App.Body" />
 
             <!-- País (prefijo) + número: así nadie tiene que saberse el «+55».
@@ -192,7 +192,7 @@
                         android:layout_marginEnd="10dp"
                         android:paddingStart="4dp"
                         android:labelFor="@id/acObCountry"
-                        android:text="País"
+                        android:text="@string/country"
                         android:textAppearance="@style/TextAppearance.App.Subtitle" />
 
                     <TextView
@@ -201,7 +201,7 @@
                         android:layout_weight="1"
                         android:paddingStart="4dp"
                         android:labelFor="@id/etObPhone"
-                        android:text="Tu número"
+                        android:text="@string/your_number"
                         android:textAppearance="@style/TextAppearance.App.Subtitle" />
                 </LinearLayout>
 
@@ -224,7 +224,7 @@
                             android:id="@+id/acObCountry"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:contentDescription="País"
+                            android:contentDescription="@string/country"
                             android:completionThreshold="1"
                             android:imeOptions="actionNext"
                             android:inputType="text|textNoSuggestions"
@@ -245,7 +245,7 @@
                             android:id="@+id/etObPhone"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:hint="Sin el prefijo"
+                            android:hint="@string/phone_hint"
                             android:inputType="phone"
                             android:maxLength="20"
                             android:textColor="@color/text"
@@ -260,7 +260,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="54dp"
                 android:layout_marginTop="14dp"
-                android:text="Obtener código" />
+                android:text="@string/get_code" />
 
             <!-- Código -->
             <LinearLayout
@@ -276,7 +276,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Tu código"
+                    android:text="@string/your_code"
                     android:textAppearance="@style/TextAppearance.App.Eyebrow" />
 
                 <TextView
@@ -314,7 +314,7 @@
                         android:layout_height="52dp"
                         android:layout_weight="1"
                         android:layout_marginEnd="8dp"
-                        android:text="Copiar" />
+                        android:text="@string/copy" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnObOpenWa"
@@ -327,7 +327,7 @@
                         android:paddingStart="8dp"
                         android:paddingEnd="8dp"
                         android:textSize="14sp"
-                        android:text="Abrir WhatsApp" />
+                        android:text="@string/open_whatsapp" />
                 </LinearLayout>
 
                 <TextView
@@ -344,7 +344,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:text="Cómo introducirlo"
+                    android:text="@string/how_enter_code"
                     android:textAppearance="@style/TextAppearance.App.Eyebrow" />
 
                 <LinearLayout
@@ -368,7 +368,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="12dp"
                         android:layout_weight="1"
-                        android:text="Toca la notificación de WhatsApp si te llega. Si no, sigue:"
+                        android:text="@string/ob_notification"
                         android:textAppearance="@style/TextAppearance.App.Body" />
                 </LinearLayout>
 
@@ -393,7 +393,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="12dp"
                         android:layout_weight="1"
-                        android:text="En WhatsApp: Ajustes → Dispositivos vinculados → Vincular un dispositivo."
+                        android:text="@string/ob_wa_path"
                         android:textAppearance="@style/TextAppearance.App.Body" />
                 </LinearLayout>
 
@@ -418,7 +418,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="12dp"
                         android:layout_weight="1"
-                        android:text="Pulsa «Vincular con el número de teléfono» y escribe el código."
+                        android:text="@string/ob_enter_code"
                         android:textAppearance="@style/TextAppearance.App.Body" />
                 </LinearLayout>
             </LinearLayout>
@@ -436,7 +436,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
                 android:layout_marginTop="12dp"
-                android:text="Empezar de nuevo"
+                android:text="@string/start_over"
                 android:visibility="gone" />
 
             <com.google.android.material.button.MaterialButton
@@ -445,7 +445,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="54dp"
                 android:layout_marginTop="16dp"
-                android:text="Continuar"
+                android:text="@string/continue_"
                 android:visibility="gone" />
 
             <com.google.android.material.button.MaterialButton
@@ -454,7 +454,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
                 android:layout_marginTop="18dp"
-                android:text="Ahora no" />
+                android:text="@string/not_now" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnObManual"
@@ -463,7 +463,7 @@
                 android:layout_height="48dp"
                 android:layout_gravity="center_horizontal"
                 android:layout_marginTop="4dp"
-                android:text="Prefiero vincular a mano en WhatsApp Web"
+                android:text="@string/link_manual"
                 android:textColor="@color/text_muted"
                 android:textSize="13sp" />
         </LinearLayout>
@@ -480,14 +480,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Crea tu primer sticker"
+                android:text="@string/create_first"
                 android:textAppearance="@style/TextAppearance.App.Title" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
-                android:text="Elige un vídeo corto con sonido. Ajusta el tramo (2–5 s va genial) y pulsa «Crear».\n\nAtajo: en WhatsApp, abre un vídeo → Compartir → Sound Stickers."
+                android:text="@string/ob_first_body"
                 android:textAppearance="@style/TextAppearance.App.Body" />
 
             <com.google.android.material.button.MaterialButton
@@ -496,7 +496,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="54dp"
                 android:layout_marginTop="32dp"
-                android:text="Elegir vídeo" />
+                android:text="@string/pick_video" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnObLater"
@@ -504,7 +504,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
                 android:layout_marginTop="8dp"
-                android:text="Más tarde" />
+                android:text="@string/later" />
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

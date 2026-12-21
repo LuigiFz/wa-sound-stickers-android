@@ -36,7 +36,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
-            android:text="Nueva versión disponible"
+            android:text="@string/update_available"
             android:textAppearance="@style/TextAppearance.App.Title"
             android:textSize="26sp" />
 
@@ -83,7 +83,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Novedades"
+                android:text="@string/whats_new"
                 android:textAppearance="@style/TextAppearance.App.Eyebrow" />
 
             <LinearLayout
@@ -99,7 +99,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:gravity="center"
-            android:text="Se instala encima: conservas tu sesión de WhatsApp y tus Recientes."
+            android:text="@string/update_keeps"
             android:textAppearance="@style/TextAppearance.App.Subtitle" />
 
         <com.google.android.material.button.MaterialButton
@@ -108,7 +108,7 @@
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:layout_marginTop="20dp"
-            android:text="Descargar e instalar"
+            android:text="@string/download_install"
             app:icon="@drawable/ic_download"
             app:iconGravity="textStart"
             app:iconTint="@color/on_green" />
@@ -126,7 +126,7 @@
                 android:layout_height="48dp"
                 android:layout_marginEnd="8dp"
                 android:layout_weight="1"
-                android:text="Ver novedades" />
+                android:text="@string/see_whats_new" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnUpdateLater"
@@ -134,7 +134,7 @@
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_weight="1"
-                android:text="Más tarde" />
+                android:text="@string/later" />
         </LinearLayout>
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

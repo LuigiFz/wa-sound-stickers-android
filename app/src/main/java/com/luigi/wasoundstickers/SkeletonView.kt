@@ -115,7 +115,7 @@ class SkeletonView @JvmOverloads constructor(
         paint.color = 0xFF8FA3B0.toInt()
         paint.textAlign = Paint.Align.CENTER
         paint.textSize = 11f * dp
-        canvas.drawText("Conectando con WhatsApp Web…", w / 2f, h - 8f * dp, paint)
+        canvas.drawText(context.getString(R.string.connecting_wa), w / 2f, h - 8f * dp, paint)
         paint.textAlign = Paint.Align.LEFT
     }
 

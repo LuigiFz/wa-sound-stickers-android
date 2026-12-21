@@ -2,6 +2,7 @@ package com.luigi.wasoundstickers
 
 import android.annotation.SuppressLint
 import android.animation.ValueAnimator
+import android.Manifest
 import android.app.Activity
 import android.content.ClipData
 import android.content.ContentValues
@@ -31,6 +32,7 @@ import android.os.Environment
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.util.Base64
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -101,6 +103,7 @@ class MainActivity : AppCompatActivity() {
     private var muteAudio = false
     private var mediaHasOwnAudio = false
     private var syncMs = 0L
+    private lateinit var voiceRecorder: VoiceRecorder
     private var packName = ""
     private var publisher = ""
     private var quickGroup = ""
@@ -152,6 +155,20 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             // Si se cancela, «Otro audio» no se queda marcado.
             if (uri != null) onAudioPicked(uri) else updateAudioRow()
+        }
+
+    private val askMicrophone =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            when {
+                granted -> snack(getString(R.string.mic_ready), false)
+                shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) ->
+                    snack(getString(R.string.mic_denied), true)
+                else -> snack(getString(R.string.mic_settings), true, getString(R.string.settings)) {
+                    startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+                    )
+                }
+            }
         }
 
     private val fileChooser =
@@ -254,7 +271,7 @@ class MainActivity : AppCompatActivity() {
         sheet.behavior.skipCollapsed = true
 
         view.findViewById<TextView>(R.id.tvUpdateNew).text = "v${update.version}"
-        view.findViewById<TextView>(R.id.tvUpdateCurrent).text = "tienes v$installedVersion"
+        view.findViewById<TextView>(R.id.tvUpdateCurrent).text = getString(R.string.update_current, installedVersion)
 
         val list = view.findViewById<LinearLayout>(R.id.updateHighlights)
         view.findViewById<View>(R.id.updateHighlightsBox).isVisible = update.highlights.isNotEmpty()
@@ -288,7 +305,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openUrl(url: String) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-            .onFailure { snack("No se pudo abrir el navegador", true) }
+            .onFailure { snack(getString(R.string.browser_failed), true) }
     }
 
     private fun onboarding() = OnboardingController(
@@ -335,10 +352,10 @@ class MainActivity : AppCompatActivity() {
                 onMediaPicked(local, intent.type, name)
             } else {
                 onMediaPicked(uri, intent.type, name)
-                snack("No se pudo leer el archivo compartido", true)
+                snack(getString(R.string.shared_read_failed), true)
             }
         }
-        snack("Archivo cargado desde WhatsApp. Ajusta y pulsa Crear.", false)
+        snack(getString(R.string.shared_loaded), false)
     }
 
     private fun copySharedToCache(uri: Uri, mime: String?): Uri? {
@@ -365,9 +382,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateQuickGroupButton() {
-        val label = if (quickGroup.isEmpty()) "un grupo" else quickGroup
-        b.btnSendQuickGroup.text = "Enviar a $label"
-        b.btnCreateSend.text = "Crear y enviar a $label"
+        val label = if (quickGroup.isEmpty()) getString(R.string.a_group) else quickGroup
+        b.btnSendQuickGroup.text = getString(R.string.send_to, label)
+        b.btnCreateSend.text = getString(R.string.create_send_to, label)
     }
 
     private fun setupScrollAnimations() {
@@ -547,6 +564,7 @@ class MainActivity : AppCompatActivity() {
 
         val previous = tabIndex
         tabIndex = index
+        leaveWhatsAppOnBack.isEnabled = index == 1
         val oldPane = if (previous == 0) b.creatorRoot else b.senderPane
         val newPane = if (index == 0) b.creatorRoot else b.senderPane
 
@@ -743,7 +761,7 @@ class MainActivity : AppCompatActivity() {
             isAnimatedWebp(uri) -> StickerEngine.Kind.STICKER
             mime.startsWith("image/") -> StickerEngine.Kind.IMAGE
             else -> {
-                snack("Formato no compatible: $mime", true)
+                snack(getString(R.string.format_unsupported, mime), true)
                 return
             }
         }
@@ -769,7 +787,7 @@ class MainActivity : AppCompatActivity() {
         b.ivSource.visibility = if (preview != null) View.VISIBLE else View.GONE
         b.ivPickIcon.visibility = View.GONE
         b.tvPickTitle.text = nameHint ?: displayName(uri)
-        b.tvPickHint.text = mime.ifBlank { "archivo" }
+        b.tvPickHint.text = mime.ifBlank { getString(R.string.file) }
         b.tvSourceMeta.visibility = View.VISIBLE
         b.tvSourceMeta.text = buildString {
             when (kind) {
@@ -779,11 +797,11 @@ class MainActivity : AppCompatActivity() {
                 }
                 StickerEngine.Kind.GIF -> {
                     append(formatSeconds(mediaDurationMs / 1000f))
-                    append(" · GIF animado")
+                    append(" · ${getString(R.string.meta_gif)}")
                 }
-                StickerEngine.Kind.STICKER -> append("Sticker animado · se le añadirá tu audio")
+                StickerEngine.Kind.STICKER -> append(getString(R.string.meta_sticker))
                 StickerEngine.Kind.IMAGE -> {
-                    append("Imagen fija")
+                    append(getString(R.string.meta_image))
                     if (mediaWidth > 0) append(" · ${mediaWidth}×${mediaHeight}")
                 }
             }
@@ -825,12 +843,12 @@ class MainActivity : AppCompatActivity() {
         if (audioDurationMs <= 0) {
             audioUri = null
             audioDurationMs = 0
-            snack("No se pudo leer ese audio", true)
+            snack(getString(R.string.audio_read_failed), true)
             return
         }
         updateAudioRow()
         onAudioChanged()
-        snack("Audio: ${displayName(uri)} · ${formatSeconds(audioDurationMs / 1000f)}", false)
+        snack(getString(R.string.audio_picked, audioName(uri), formatSeconds(audioDurationMs / 1000f)), false)
     }
 
     /** Con imagen, el audio define la línea de tiempo: se recarga; con vídeo/GIF basta cambiar el audio. */
@@ -945,13 +963,24 @@ class MainActivity : AppCompatActivity() {
         b.chipGroupAudioSource.check(source.id)
         b.tvAudioInfo.text = when {
             source === b.chipAudioOther ->
-                "${audioUri?.let(::displayName).orEmpty()} · ${formatSeconds(audioDurationMs / 1000f)}"
-            source === b.chipAudioOwn -> "Se usa el sonido del propio vídeo."
-            mediaKind == StickerEngine.Kind.STICKER -> "Elige el audio que tendrá el sticker."
-            else -> "Saldrá un sticker normal, sin sonido."
+                "${audioUri?.let(::audioName).orEmpty()} · ${formatSeconds(audioDurationMs / 1000f)}"
+            source === b.chipAudioOwn -> getString(R.string.audio_info_own)
+            mediaKind == StickerEngine.Kind.STICKER -> getString(R.string.audio_info_sticker)
+            else -> getString(R.string.audio_info_none)
         }
         b.rowSync.isVisible = source !== b.chipAudioNone
+        b.rowVoiceFx.isVisible = source !== b.chipAudioNone
         refreshToolDots()
+    }
+
+    private fun audioName(uri: Uri): String = if (VoiceRecorder.isVoice(uri)) getString(R.string.your_voice) else displayName(uri)
+
+    private fun selectedVoiceFx(): VoiceFx = when (b.chipGroupVoiceFx.checkedChipId) {
+        R.id.chipFxSquirrel -> VoiceFx.SQUIRREL
+        R.id.chipFxDeep -> VoiceFx.DEEP
+        R.id.chipFxRobot -> VoiceFx.ROBOT
+        R.id.chipFxEcho -> VoiceFx.ECHO
+        else -> VoiceFx.NONE
     }
 
     private fun setAudioSource(mute: Boolean) {
@@ -988,14 +1017,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun onFormatChanged() {
         b.tvFormatHint.text =
-            "${selectedSide()} px y ${selectedFps()} fotogramas por segundo. Si no cabe en 1 MB, se ajusta solo."
+            getString(R.string.format_hint, selectedSide(), selectedFps())
         refreshToolDots()
     }
 
     private fun showCreateMenu(anchor: View) {
-        val label = if (quickGroup.isEmpty()) "un grupo" else quickGroup
+        val label = if (quickGroup.isEmpty()) getString(R.string.a_group) else quickGroup
         android.widget.PopupMenu(this, anchor).apply {
-            menu.add("Crear y enviar a $label")
+            menu.add(getString(R.string.create_send_to, label))
             setOnMenuItemClickListener {
                 createSticker(autoSend = true)
                 true
@@ -1011,6 +1040,21 @@ class MainActivity : AppCompatActivity() {
         b.chipAudioOwn.setOnClickListener { setAudioSource(mute = false) }
         b.chipAudioNone.setOnClickListener { setAudioSource(mute = true) }
         b.chipAudioOther.setOnClickListener { pickAudio.launch(arrayOf("audio/*", "video/*")) }
+        b.chipGroupVoiceFx.setOnCheckedStateChangeListener { _, _ ->
+            editor.voiceFx = selectedVoiceFx()
+            if (mediaUri != null) editor.play()
+            refreshToolDots()
+        }
+        voiceRecorder = VoiceRecorder(
+            this, b.btnRecordVoice,
+            askPermission = { askMicrophone.launch(Manifest.permission.RECORD_AUDIO) },
+            onStart = { editor.pause() },
+            onRecorded = { uri ->
+                onAudioPicked(uri)
+                editor.play()
+            },
+            onProblem = { snack(it, true) }
+        )
         b.btnSyncMinus.setOnClickListener { setSync(syncMs - SYNC_STEP_MS) }
         b.btnSyncPlus.setOnClickListener { setSync(syncMs + SYNC_STEP_MS) }
         b.btnSyncMinus.setOnLongClickListener { setSync(syncMs - SYNC_BIG_STEP_MS); true }
@@ -1034,7 +1078,7 @@ class MainActivity : AppCompatActivity() {
             refreshToolDots()
         }
         b.btnImportSticker.setOnClickListener {
-            snack("Elige un sticker en WhatsApp Stickers (o compártelo desde WhatsApp a Sound Stickers)", false)
+            snack(getString(R.string.pick_sticker_hint), false)
             pickSticker.launch(arrayOf("image/webp"))
         }
         b.btnChangeMedia.setOnClickListener { pickMedia.launch(arrayOf("video/*", "image/*")) }
@@ -1067,7 +1111,7 @@ class MainActivity : AppCompatActivity() {
         }
         b.btnCancelCreate.setOnClickListener {
             b.btnCancelCreate.isEnabled = false
-            b.tvBusy.text = "Cancelando…"
+            b.tvBusy.text = getString(R.string.canceling)
             createJob?.cancel()
         }
         b.btnSendResult.setOnClickListener { sendTo("abierto") }
@@ -1086,9 +1130,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun createSticker(autoSend: Boolean = false) {
-        val uri = mediaUri ?: return snack("Elige un vídeo, GIF o imagen primero", true)
+        val uri = mediaUri ?: return snack(getString(R.string.pick_media_first), true)
         if (mediaKind == StickerEngine.Kind.VIDEO && mediaDurationMs <= 0) {
-            return snack("No se pudo leer la duración del vídeo", true)
+            return snack(getString(R.string.duration_failed), true)
         }
         // Sin audio aparte ni pista propia se crea igual, como sticker normal.
         val withSound = !muteAudio && (audioUri != null || (!mediaKind.audioTimeline && hasAudioTrack(uri)))
@@ -1099,7 +1143,7 @@ class MainActivity : AppCompatActivity() {
         }
         durationMs = min(durationMs, StickerEngine.MAX_ANIMATION_MS)
         if (durationMs < 300) {
-            return snack("El clip es demasiado corto", true)
+            return snack(getString(R.string.clip_too_short), true)
         }
 
         val startMs = (trimStartSec * 1000).toLong()
@@ -1108,9 +1152,10 @@ class MainActivity : AppCompatActivity() {
         val fps = selectedFps()
         val crop = editor.cropArea
         val text = stickerText()
+        val voiceFx = selectedVoiceFx()
 
-        setBusy(true, "Procesando…")
-        updateProgress(0.01f, "Iniciando…")
+        setBusy(true, getString(R.string.processing))
+        updateProgress(0.01f, getString(R.string.starting))
         DebugLog.d(
             "createSticker uri=$uri kind=$mediaKind start=${startMs}ms dur=${durationMs}ms " +
                 "audio=$audioUri side=$side fps=$fps"
@@ -1137,6 +1182,7 @@ class MainActivity : AppCompatActivity() {
                         syncMs = syncMs,
                         crop = crop,
                         withSound = withSound,
+                        voiceFx = voiceFx,
                         text = text
                     ) { fraction, label ->
                         // El motor no es suspendible: cada aviso de progreso es el punto donde se para al cancelar.
@@ -1146,19 +1192,19 @@ class MainActivity : AppCompatActivity() {
                 }
                 setBusy(false, "")
                 renderResult(created)
-                snack("Sticker creado${if (created.hasSound) "" else " sin sonido"}: ${kb(created.webp.size)}", false)
+                snack(getString(if (created.hasSound) R.string.created_sound else R.string.created_silent, kb(created.webp.size)), false)
                 if (autoSend) {
                     if (quickGroup.isEmpty()) askGroupAndSend() else sendTo("grupo", quickGroup)
                 }
             } catch (e: CancellationException) {
                 DebugLog.d("createSticker cancelado")
                 setBusy(false, "")
-                snack("Creación cancelada", false)
+                snack(getString(R.string.create_canceled), false)
                 throw e
             } catch (e: Exception) {
                 DebugLog.e("createSticker falló", e)
                 setBusy(false, "")
-                showError(e.message ?: "No se pudo crear el sticker")
+                showError(e.message ?: getString(R.string.create_failed))
             }
         }
     }
@@ -1180,7 +1226,7 @@ class MainActivity : AppCompatActivity() {
             beam?.stop()
             beam = null
             b.btnCreate.foreground = null
-            if (!inResult) b.btnCreate.text = "Crear sticker"
+            if (!inResult) b.btnCreate.text = getString(R.string.create_sticker)
         }
         b.tvBusy.text = label
         b.btnCancelCreate.isEnabled = busy
@@ -1203,14 +1249,14 @@ class MainActivity : AppCompatActivity() {
         b.tvStatus.setTextColor(getColor(R.color.text_muted))
         b.progress.setProgressCompat((fraction * 100).roundToInt(), true)
         b.tvStatus.text = label
-        if (beam != null) b.btnCreate.text = "Creando… ${(fraction * 100).roundToInt()} %"
+        if (beam != null) b.btnCreate.text = getString(R.string.creating_pct, (fraction * 100).roundToInt())
         b.tvBusy.text = label
     }
 
     private fun showError(message: String) {
         b.progressRow.visibility = View.VISIBLE
         b.tvStatus.setTextColor(getColor(R.color.danger))
-        b.tvStatus.text = "Error: $message"
+        b.tvStatus.text = getString(R.string.error_msg, message)
         b.progress.setProgressCompat(0, false)
         snack(message, true)
     }
@@ -1235,13 +1281,14 @@ class MainActivity : AppCompatActivity() {
             .start()
 
         b.tvResultMeta.text =
-            "${created.side}×${created.side} px · ${created.fps} fps · ${created.frames} cuadros · " +
-                formatSeconds(created.durationMs / 1000f) + reductionNote(created)
+            getString(
+                R.string.result_meta, created.side, created.fps, created.frames, formatSeconds(created.durationMs / 1000f)
+            ) + reductionNote(created)
         b.tvResultSizes.text = if (created.hasSound) {
             "WebP ${kb(created.webp.size)} · ${created.audioContainer.uppercase()} ${kb(created.audio.size)} · " +
                 "${created.audioBitrate / 1000} kbps"
         } else {
-            "WebP ${kb(created.webp.size)} · sin sonido"
+            getString(R.string.result_silent, kb(created.webp.size))
         }
 
         showAnimatedPreview(created.webp)
@@ -1273,14 +1320,14 @@ class MainActivity : AppCompatActivity() {
         val notes = StringBuilder()
         val source = created.sourceFps
         if (source != null && created.requestedFps > source) {
-            notes.append("\nEl vídeo original es de $source fps: más no aporta cuadros nuevos.")
+            notes.append("\n").append(getString(R.string.note_source_fps, source))
         }
         if (created.reduced) {
             val parts = buildList {
                 if (created.fps < created.reachableFps) add("${created.reachableFps} → ${created.fps} fps")
                 if (created.side < created.requestedSide) add("${created.requestedSide} → ${created.side} px")
             }
-            notes.append("\nAjustado para no pasar de 1 MB: ${parts.joinToString(" · ")}. Recorta el clip para mantenerlo.")
+            notes.append("\n").append(getString(R.string.note_reduced, parts.joinToString(" · ")))
         }
         return notes.toString()
     }
@@ -1322,7 +1369,7 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (e: Exception) {
             DebugLog.e("vista previa de audio falló", e)
-            snack("No se pudo reproducir el audio", true)
+            snack(getString(R.string.play_failed), true)
         }
     }
 
@@ -1353,7 +1400,7 @@ class MainActivity : AppCompatActivity() {
         b.cardSource.visibility = if (hasMedia) View.GONE else View.VISIBLE
         b.cardResult.visibility = View.GONE
         if (::tiltController.isInitialized) tiltController.stop()
-        b.btnCreate.text = "Crear sticker"
+        b.btnCreate.text = getString(R.string.create_sticker)
         showEditorChrome(hasMedia)
         b.creatorPane.post { b.creatorPane.smoothScrollTo(0, 0) }
     }
@@ -1383,7 +1430,7 @@ class MainActivity : AppCompatActivity() {
         editor.pause()
         b.cardSource.visibility = View.GONE
         showEditorChrome(false)
-        b.btnCreate.text = "Volver a editar"
+        b.btnCreate.text = getString(R.string.back_to_edit)
         b.btnCreateSend.visibility = View.GONE
         refreshSendTarget()
     }
@@ -1513,13 +1560,13 @@ class MainActivity : AppCompatActivity() {
     private fun refreshSendTarget() {
         val label = b.tvSendTarget
         if (!waReady) {
-            label.text = "Elige el chat en la pestaña WhatsApp →"
+            label.text = getString(R.string.choose_chat)
             return
         }
         b.waWebView.evaluateJavascript(ACTIVE_CHAT_JS) { raw ->
             val name = runCatching { JSONObject(JSONTokener(raw).nextValue() as String).optString("chat") }
                 .getOrDefault("")
-            label.text = if (name.isNotBlank()) "Se enviará a: $name" else "Ningún chat abierto: elígelo en la pestaña WhatsApp →"
+            label.text = if (name.isNotBlank()) getString(R.string.send_target, name) else getString(R.string.no_chat_open)
         }
     }
 
@@ -1541,13 +1588,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupTextTool() {
         StickerText.Font.entries.forEach { font ->
-            addChoiceChip(b.chipGroupFont, font.label, font == textStyle.font) {
+            addChoiceChip(b.chipGroupFont, getString(font.label), font == textStyle.font) {
                 textStyle = textStyle.copy(font = font)
                 updateStickerText()
             }.typeface = font.typeface
         }
         StickerText.Style.entries.forEach { style ->
-            addChoiceChip(b.chipGroupTextStyle, style.label, style == textStyle.style) {
+            addChoiceChip(b.chipGroupTextStyle, getString(style.label), style == textStyle.style) {
                 textStyle = textStyle.copy(style = style)
                 updateStickerText()
             }
@@ -1604,14 +1651,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupTextColors() {
-        val names = listOf("Blanco", "Negro", "Amarillo", "Verde", "Rojo", "Azul", "Morado")
+        val names = listOf(
+            R.string.color_white, R.string.color_black, R.string.color_yellow, R.string.color_green,
+            R.string.color_red, R.string.color_blue, R.string.color_purple
+        )
         val density = resources.displayMetrics.density
         val size = (34 * density).roundToInt()
         val gap = (12 * density).roundToInt()
         val swatches = StickerText.COLORS.mapIndexed { i, color ->
             View(this).apply {
                 layoutParams = LinearLayout.LayoutParams(size, size).apply { marginEnd = gap }
-                contentDescription = "Color ${names[i]}"
+                contentDescription = getString(R.string.color_cd, getString(names[i]))
                 isClickable = true
                 isFocusable = true
                 tag = color
@@ -1667,6 +1717,12 @@ class MainActivity : AppCompatActivity() {
         override fun handleOnBackPressed() = closeTool()
     }
 
+    /** En la pestaña WhatsApp: atrás en la web y, si no hay más, a Crear (en vez de salir de la app). */
+    private val leaveWhatsAppOnBack = object : androidx.activity.OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() =
+            if (b.waWebView.canGoBack()) b.waWebView.goBack() else selectTab(0)
+    }
+
     private fun setupTools() {
         tools = listOf(
             b.toolFrame to b.panelFrame,
@@ -1682,6 +1738,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
         onBackPressedDispatcher.addCallback(this, closeToolOnBack)
+        // Después: con las dos activas manda la última añadida.
+        onBackPressedDispatcher.addCallback(this, leaveWhatsAppOnBack)
         styleToolStrip(null)
     }
 
@@ -1776,7 +1834,7 @@ class MainActivity : AppCompatActivity() {
     private fun refreshToolDots() {
         if (!::tools.isInitialized || mediaUri == null) return
         setToolDot(b.toolFrame, editor.cropArea != editor.presetCrop(false))
-        setToolDot(b.toolAudio, audioUri != null || muteAudio || syncMs != 0L)
+        setToolDot(b.toolAudio, audioUri != null || muteAudio || syncMs != 0L || selectedVoiceFx() != VoiceFx.NONE)
         setToolDot(b.toolText, !b.etStickerText.text.isNullOrBlank())
         setToolDot(b.toolFormat, !b.chip512.isChecked || !b.chip12.isChecked)
         setToolDot(b.toolPack, packName.isNotBlank() || publisher.isNotBlank())
@@ -1806,7 +1864,7 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ save
 
     private fun saveResult() {
-        val created = result ?: return snack("Crea un sticker primero", true)
+        val created = result ?: return snack(getString(R.string.create_first_error), true)
         try {
             val folder = "${Environment.DIRECTORY_DOWNLOADS}/Sound Stickers"
             val base = "sticker_${System.currentTimeMillis()}"
@@ -1815,9 +1873,9 @@ class MainActivity : AppCompatActivity() {
                 val extension = if (created.audioMime.contains("mp4")) "m4a" else "ogg"
                 writeDownload("$base.$extension", created.audioMime, created.audio, folder)
             }
-            snack("Guardado en Descargas/Sound Stickers", false)
+            snack(getString(R.string.saved), false)
         } catch (e: Exception) {
-            snack("No se pudo guardar: ${e.message}", true)
+            snack(getString(R.string.save_failed, e.message.orEmpty()), true)
         }
     }
 
@@ -1830,9 +1888,9 @@ class MainActivity : AppCompatActivity() {
         }
         val resolver = contentResolver
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw IllegalStateException("Sin acceso a Descargas")
+            ?: throw IllegalStateException(getString(R.string.no_downloads))
         resolver.openOutputStream(uri)?.use { it.write(bytes) }
-            ?: throw IllegalStateException("No se pudo escribir el archivo")
+            ?: throw IllegalStateException(getString(R.string.write_failed))
         values.clear()
         values.put(MediaStore.MediaColumns.IS_PENDING, 0)
         resolver.update(uri, values, null, null)
@@ -1850,11 +1908,11 @@ class MainActivity : AppCompatActivity() {
                 } catch (e: Exception) { /* siguiente paquete */ }
             }
         }
-        snack("WhatsApp no está instalado en este teléfono", true)
+        snack(getString(R.string.wa_missing), true)
     }
 
     private fun shareWebp() {
-        val created = result ?: return snack("Crea un sticker primero", true)
+        val created = result ?: return snack(getString(R.string.create_first_error), true)
         try {
             val dir = File(cacheDir, "shared").apply { mkdirs() }
             val file = File(dir, "sticker_${System.currentTimeMillis()}.webp")
@@ -1866,10 +1924,10 @@ class MainActivity : AppCompatActivity() {
                 clipData = ClipData.newRawUri("sticker", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(intent, "Compartir sticker (sin sonido)"))
+            startActivity(Intent.createChooser(intent, getString(R.string.share_title)))
         } catch (e: Exception) {
             DebugLog.e("shareWebp falló", e)
-            snack("No se pudo compartir: ${e.message}", true)
+            snack(getString(R.string.share_failed, e.message.orEmpty()), true)
         }
     }
 
@@ -1878,15 +1936,16 @@ class MainActivity : AppCompatActivity() {
     private fun sendTo(destination: String, groupName: String? = null) {
         DebugLog.d("sendTo destino=$destination hayResultado=${result != null}")
         val created = result ?: return snack(
-            if (mediaUri != null) "Primero pulsa «Crear» en la pestaña Crear" else "Crea un sticker primero",
+            if (mediaUri != null) getString(R.string.tap_create_first) else getString(R.string.create_first_error),
             true
         )
         // Recientes de antes del límite: WhatsApp los dejaría colgados en el chat.
         if (created.durationMs > StickerEngine.MAX_ANIMATION_MS) {
-            return snack("Este sticker dura más de 10 s y WhatsApp no lo acepta. Vuelve a crearlo más corto.", true)
+            return snack(getString(R.string.sticker_too_long), true)
         }
         val config = JSONObject().apply {
             put("destino", destination)
+            put("lang", getString(R.string.lang_code))
             put("forward", b.swForward.isChecked)
             put("side", created.side)
             put("animated", created.animated)
@@ -1909,7 +1968,7 @@ class MainActivity : AppCompatActivity() {
         if (waReady) {
             injectNow()
         } else {
-            setSenderStatus("Cargando WhatsApp Web…", false)
+            setSenderStatus(getString(R.string.loading_wa), false)
         }
     }
 
@@ -1921,7 +1980,7 @@ class MainActivity : AppCompatActivity() {
         sending = true
         pending = null
         pendingConfig = null
-        setSenderStatus("Enviando… no cierres la app", false)
+        setSenderStatus(getString(R.string.sending), false)
         b.btnSendOpen.isEnabled = false
         b.btnSendSelf.isEnabled = false
         b.btnSendGroup.isEnabled = false
@@ -1929,7 +1988,7 @@ class MainActivity : AppCompatActivity() {
         b.waWebView.postDelayed({
             if (sending) {
                 sending = false
-                setSenderStatus("Sin respuesta de WhatsApp. Revisa el chat.", true)
+                setSenderStatus(getString(R.string.no_answer), true)
                 b.btnSendOpen.isEnabled = true
                 b.btnSendSelf.isEnabled = true
                 b.btnSendGroup.isEnabled = true
@@ -1938,7 +1997,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startPhoneLogin() {
-        if (!waReady) return snack("Espera a que cargue WhatsApp Web", true)
+        if (!waReady) return snack(getString(R.string.wait_wa), true)
         val js = """
             (function(){
               var nodes = document.querySelectorAll('a,button,span,div');
@@ -1946,7 +2005,7 @@ class MainActivity : AppCompatActivity() {
               var bestLength = 999999;
               for (var i = 0; i < nodes.length; i++) {
                 var text = (nodes[i].textContent || '').toLowerCase();
-                if (/n[uú]mero de tel[eé]fon[oe]|phone number|num[eé]ro de t[eé]l[eé]phone|numero di telefono|telefonnummer/.test(text)) {
+                if (/n[uú]mero de tel[eé]fon[oe]|phone number|n[uú]mero de telem[oó]vel|num[eé]ro de t[eé]l[eé]phone|numero di telefono|telefonnummer/.test(text)) {
                   if (text.length < bestLength) {
                     best = nodes[i];
                     bestLength = text.length;
@@ -1964,8 +2023,8 @@ class MainActivity : AppCompatActivity() {
             DebugLog.d("phoneLogin: $result")
             val ok = result.contains("ok")
             setSenderStatus(
-                if (ok) "Código: mira tu WhatsApp → Dispositivos vinculados"
-                else "No encontré el enlace; toca «Iniciar sesión con número de teléfono»",
+                if (ok) getString(R.string.code_where)
+                else getString(R.string.phone_link_missing),
                 !ok
             )
             if (ok) {
@@ -1980,22 +2039,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun askGroupAndSend() {
-        if (result == null) return snack("Crea un sticker primero", true)
+        if (result == null) return snack(getString(R.string.create_first_error), true)
         val input = EditText(this).apply {
-            hint = "Nombre exacto del grupo"
+            hint = getString(R.string.group_name_hint)
             setText(quickGroup)
             setSelectAllOnFocus(true)
             setPadding(48, 32, 48, 16)
         }
         MaterialAlertDialogBuilder(this)
-            .setTitle("Enviar a un grupo")
-            .setMessage("El grupo debe existir en tu cuenta de WhatsApp.")
+            .setTitle(getString(R.string.send_group))
+            .setMessage(getString(R.string.group_dialog_body))
             .setView(input)
-            .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Enviar") { _, _ ->
+            .setNegativeButton(getString(R.string.cancel), null)
+            .setPositiveButton(getString(R.string.send)) { _, _ ->
                 val name = input.text?.toString()?.trim().orEmpty()
                 if (name.isEmpty()) {
-                    snack("Escribe el nombre del grupo", true)
+                    snack(getString(R.string.group_name_missing), true)
                 } else {
                     quickGroup = name
                     getSharedPreferences("wss", MODE_PRIVATE)
@@ -2021,9 +2080,9 @@ class MainActivity : AppCompatActivity() {
             }
             // Sin pisar los mensajes de un envío en curso.
             if (!sending) when {
-                loggedIn -> showSenderStatus("WhatsApp vinculado · listo para enviar", R.color.green_bright)
+                loggedIn -> showSenderStatus(getString(R.string.wa_linked_ready), R.color.green_bright)
                 // La sesión puede tardar ~10 s en aparecer al abrir: no avisar antes de tiempo.
-                attempt >= 8 -> showSenderStatus("Sin vincular: pulsa «Usar código de teléfono»", R.color.amber)
+                attempt >= 8 -> showSenderStatus(getString(R.string.wa_not_linked), R.color.amber)
             }
             if (!loggedIn && attempt < WA_SESSION_CHECKS) view.postDelayed({ watchWaSession(view, attempt + 1) }, 2000)
         }
@@ -2050,7 +2109,7 @@ class MainActivity : AppCompatActivity() {
                     val level = json.optString("level")
                     val message = json.optString("msg")
                     // Al log, sin nombres de chats ni grupos.
-                    DebugLog.d("sender $level: ${if (message.startsWith("Grupo encontrado")) "Grupo encontrado" else message.take(120)}")
+                    DebugLog.d("sender $level: ${message.replace(QUOTED_NAME, "«…»").take(120)}")
                     if (message.isNotEmpty()) setSenderStatus(message, level == "error")
                     when (level) {
                         "done" -> {
@@ -2058,7 +2117,7 @@ class MainActivity : AppCompatActivity() {
                             b.btnSendOpen.isEnabled = true
                             b.btnSendSelf.isEnabled = true
                             b.btnSendGroup.isEnabled = true
-                            snack("Sticker enviado. Aparecerá en tu WhatsApp.", false, "Abrir") { openWhatsApp() }
+                            snack(getString(R.string.sent), false, getString(R.string.open)) { openWhatsApp() }
                             maybeAskSupport()
                         }
                         "error" -> {
@@ -2122,7 +2181,7 @@ class MainActivity : AppCompatActivity() {
                 waReady = true
                 applyWaZoom()
                 hideSkeleton()
-                setSenderStatus("Comprobando tu sesión…", false)
+                setSenderStatus(getString(R.string.checking_session), false)
                 watchWaSession(view, 0)
                 if (pending != null && pendingConfig != null) {
                     view.postDelayed({ injectNow() }, 1800)
@@ -2163,7 +2222,9 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onPermissionRequest(request: PermissionRequest) {
-                request.grant(request.resources)
+                // El micrófono de la app es solo para grabar tu voz: la página nunca lo recibe.
+                val allowed = request.resources.filter { it != PermissionRequest.RESOURCE_AUDIO_CAPTURE }
+                if (allowed.isEmpty()) request.deny() else request.grant(allowed.toTypedArray())
             }
         }
     }
@@ -2194,13 +2255,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmUnlink() {
         MaterialAlertDialogBuilder(this)
-            .setTitle("Desvincular WhatsApp")
+            .setTitle(getString(R.string.unlink_wa))
             .setMessage(
-                "Cierra la sesión de WhatsApp en esta app y la quita de tus dispositivos vinculados. " +
-                    "Para volver a enviar stickers tendrás que vincular de nuevo."
+                getString(R.string.unlink_body)
             )
-            .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Desvincular") { _, _ -> unlinkWhatsApp() }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .setPositiveButton(getString(R.string.unlink)) { _, _ -> unlinkWhatsApp() }
             .show()
     }
 
@@ -2209,14 +2269,14 @@ class MainActivity : AppCompatActivity() {
      * y, lo consiga o no, borra la sesión guardada en la app.
      */
     private fun unlinkWhatsApp() {
-        val loggedOutMessage = "WhatsApp desvinculado de esta app."
+        val loggedOutMessage = getString(R.string.unlinked)
         val fallbackMessage =
-            "Sesión borrada de la app. Si aún aparece en Dispositivos vinculados del móvil, quítala desde ahí."
+            getString(R.string.unlinked_local)
         if (!waReady) {
             clearWhatsAppWeb { snack(fallbackMessage, false) }
             return
         }
-        snack("Desvinculando…", false)
+        snack(getString(R.string.unlinking), false)
         b.waWebView.evaluateJavascript(LOGOUT_JS) { DebugLog.d("desvincular: $it") }
         var checks = 0
         val check = object : Runnable {
@@ -2261,15 +2321,15 @@ class MainActivity : AppCompatActivity() {
             tech.visibility = if (tech.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
         val versionLabel = view.findViewById<TextView>(R.id.tvVersion)
-        versionLabel.text = "Versión $installedVersion"
+        versionLabel.text = getString(R.string.version, installedVersion)
         val checkButton = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnCheckUpdates)
         checkButton.setOnClickListener {
             checkButton.isEnabled = false
-            checkButton.text = "Buscando…"
+            checkButton.text = getString(R.string.searching)
             lifecycleScope.launch {
                 val result = withContext(Dispatchers.IO) { UpdateChecker.checkNow(this@MainActivity, installedVersion) }
                 checkButton.isEnabled = true
-                checkButton.text = "Buscar actualizaciones"
+                checkButton.text = getString(R.string.check_updates)
                 when (result) {
                     is UpdateChecker.CheckResult.Available -> {
                         sheet.dismiss()
@@ -2277,11 +2337,11 @@ class MainActivity : AppCompatActivity() {
                     }
                     // La respuesta va en la propia hoja: un snackbar quedaría detrás de ella.
                     is UpdateChecker.CheckResult.UpToDate -> versionLabel.apply {
-                        text = "✓ Tienes la última versión ($installedVersion)"
+                        text = getString(R.string.up_to_date, installedVersion)
                         setTextColor(getColor(R.color.green_bright))
                     }
                     UpdateChecker.CheckResult.Failed -> versionLabel.apply {
-                        text = "No se pudo consultar GitHub. Revisa tu conexión."
+                        text = getString(R.string.github_failed)
                         setTextColor(getColor(R.color.danger))
                     }
                 }
@@ -2338,14 +2398,14 @@ class MainActivity : AppCompatActivity() {
                 }
                 row.findViewById<TextView>(R.id.tvRecentMeta).text =
                     "${entry.side}×${entry.side} · ${formatSeconds(entry.durationMs / 1000f)}" +
-                        if (entry.animated) " · ${entry.frames} cuadros" else " · fijo"
+                        " · " + if (entry.animated) getString(R.string.frames_suffix, entry.frames) else getString(R.string.still)
                 row.findViewById<TextView>(R.id.tvRecentSub).text =
-                    if (entry.hasSound) "${entry.audioContainer.uppercase()} · ${entry.seconds}s" else "Sin sonido"
+                    if (entry.hasSound) "${entry.audioContainer.uppercase()} · ${entry.seconds}s" else getString(R.string.no_sound)
                 row.findViewById<MaterialButton>(R.id.btnReenviar).setOnClickListener {
                     renderResult(RecentsStore.toResult(entry), persist = false)
                     selectTab(0)
                     sheet.dismiss()
-                    snack("Sticker listo para reenviar: elige destino", false)
+                    snack(getString(R.string.ready_resend), false)
                 }
                 row.findViewById<MaterialButton>(R.id.btnBorrar).setOnClickListener {
                     val isCurrent = runCatching { result?.webp?.contentEquals(entry.webp.readBytes()) == true }
@@ -2434,7 +2494,7 @@ class MainActivity : AppCompatActivity() {
         fun run(attempt: Int = 0, myGeneration: Int = ++generation) {
             if (myGeneration != generation || !sheet.isShowing && attempt > 0) return
             if (attempt == 0) {
-                verdict(R.drawable.ic_info, R.color.text_muted, "Comprobando…", "Mirando si WhatsApp Web está listo para enviar.")
+                verdict(R.drawable.ic_info, R.color.text_muted, getString(R.string.checking), getString(R.string.doctor_checking_body))
                 container.removeAllViews()
             }
             ensureWhatsAppLoaded()
@@ -2450,35 +2510,35 @@ class MainActivity : AppCompatActivity() {
                 val stillLoading = !requireReady && attempt < maxLoadAttempts
                 val sessionPending = requireReady && !loggedIn && attempt < maxSessionAttempts
                 if (stillLoading || sessionPending) {
-                    summary.text = (if (stillLoading) "Cargando WhatsApp Web…" else "Comprobando tu sesión…") +
+                    summary.text = (if (stillLoading) getString(R.string.loading_wa) else getString(R.string.checking_session)) +
                         " (${(attempt + 1) * retryMs / 1000} s)"
                     b.waWebView.postDelayed({ run(attempt + 1, myGeneration) }, retryMs)
                     return@evaluateJavascript
                 }
                 container.removeAllViews()
                 if (!requireReady) {
-                    verdict(R.drawable.ic_close, R.color.danger, "WhatsApp Web no carga",
-                        "Revisa tu conexión a internet y pulsa Reintentar.")
-                    row("WhatsApp Web cargado", false, "sin window.require", blocking = true)
+                    verdict(R.drawable.ic_close, R.color.danger, getString(R.string.wa_not_loading),
+                        getString(R.string.check_internet))
+                    row(getString(R.string.row_wa_loaded), false, getString(R.string.no_require), blocking = true)
                     return@evaluateJavascript
                 }
-                row("Sesión iniciada", loggedIn, if (loggedIn) "" else "vincula WhatsApp Web", blocking = true)
-                row("Motor de módulos (require)", true)
+                row(getString(R.string.row_session), loggedIn, if (loggedIn) "" else getString(R.string.link_wa_web), blocking = true)
+                row(getString(R.string.row_modules), true)
 
                 val modules = json.optJSONObject("modules") ?: JSONObject()
-                for (name in modules.keys()) row(name, modules.optBoolean(name), if (modules.optBoolean(name)) "" else "se carga al enviar")
+                for (name in modules.keys()) row(name, modules.optBoolean(name), if (modules.optBoolean(name)) "" else getString(R.string.loads_on_send))
 
                 val props = json.optJSONObject("abProps") ?: JSONObject()
                 for (name in props.keys()) {
-                    row(name, props.optBoolean(name), if (props.optBoolean(name)) "activa" else "se activa al enviar")
+                    row(name, props.optBoolean(name), if (props.optBoolean(name)) getString(R.string.prop_on) else getString(R.string.enables_on_send))
                 }
 
                 if (loggedIn) {
-                    verdict(R.drawable.ic_check, R.color.green_bright, "Todo listo para enviar",
-                        "Tu WhatsApp está vinculado y la app encuentra lo que necesita.")
+                    verdict(R.drawable.ic_check, R.color.green_bright, getString(R.string.all_ready),
+                        getString(R.string.all_ready_body))
                 } else {
-                    verdict(R.drawable.ic_link, R.color.amber, "Falta vincular WhatsApp",
-                        "Vincúlalo una vez desde Información → Vincular, o en la pestaña WhatsApp.")
+                    verdict(R.drawable.ic_link, R.color.amber, getString(R.string.need_link),
+                        getString(R.string.need_link_body))
                 }
             }
         }
@@ -2493,12 +2553,12 @@ class MainActivity : AppCompatActivity() {
             try {
                 val dir = getExternalFilesDir(null) ?: filesDir
                 val log = java.io.File(dir, "debug.log")
-                val text = if (log.exists()) log.readText() else "(log vacío)"
+                val text = if (log.exists()) log.readText() else getString(R.string.log_empty)
                 val clip = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                 clip.setPrimaryClip(ClipData.newPlainText("Sound Stickers log", text))
-                snack("Log copiado al portapapeles", false)
+                snack(getString(R.string.log_copied), false)
             } catch (e: Exception) {
-                snack("No se pudo copiar el log", true)
+                snack(getString(R.string.log_copy_failed), true)
             }
         }
 
@@ -2532,7 +2592,7 @@ class MainActivity : AppCompatActivity() {
                     if (cursor.moveToFirst()) name = cursor.getString(0)
                 }
         } catch (e: Exception) { /* usar fallback */ }
-        return name ?: uri.lastPathSegment?.substringAfterLast('/') ?: "archivo"
+        return name ?: uri.lastPathSegment?.substringAfterLast('/') ?: getString(R.string.file)
     }
 
     private fun kb(bytes: Int): String =
@@ -2572,19 +2632,6 @@ class MainActivity : AppCompatActivity() {
         bar.show()
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (tabIndex == 1) {
-            if (b.waWebView.canGoBack()) {
-                b.waWebView.goBack()
-                return
-            }
-            selectTab(0)
-            return
-        }
-        super.onBackPressed()
-    }
-
     override fun onResume() {
         super.onResume()
         if (::tiltController.isInitialized && inResult && tabIndex == 0) {
@@ -2594,6 +2641,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         if (::tiltController.isInitialized) tiltController.stop()
+        if (::voiceRecorder.isInitialized) voiceRecorder.stop()
         if (::editor.isInitialized) editor.pause()
         stopResultAudio()
         super.onPause()
@@ -2617,6 +2665,8 @@ class MainActivity : AppCompatActivity() {
         private const val SYNC_MAX_MS = 200L
         private const val TIKTOK_URL = "https://www.tiktok.com/@codexenmarcha"
         private const val GITHUB_URL = "https://github.com/LuigiFz/wa-sound-stickers-android"
+        /** Lo que sender.js pone entre comillas es el nombre de un grupo: no va al log. */
+        private val QUOTED_NAME = Regex("[«“].*[»”]")
         private const val KEY_SENT_OK = "sent_ok"
         private const val KEY_SUPPORT_ASKED = "support_asked"
         private const val SUPPORT_ASK_AFTER_SENDS = 3
@@ -2675,7 +2725,7 @@ class MainActivity : AppCompatActivity() {
         private const val LOGGED_OUT_JS = """
             (function(){
               if (document.querySelector('#pane-side')) return false;
-              return /n[uú]mero de tel[eé]fon[oe]|phone number|c[oó]digo QR|QR code/i.test(document.body.innerText || '');
+              return /n[uú]mero de tel[eé]fon[oe]|phone number|n[uú]mero de telem[oó]vel|c[oó]digo QR|QR code/i.test(document.body.innerText || '');
             })()
         """
 

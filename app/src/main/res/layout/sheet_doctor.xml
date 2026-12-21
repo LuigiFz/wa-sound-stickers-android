@@ -25,7 +25,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Doctor de conexión"
+            android:text="@string/doctor_title"
             android:textAppearance="@style/TextAppearance.App.Eyebrow" />
 
         <!-- Veredicto -->
@@ -59,7 +59,7 @@
                     android:id="@+id/tvDoctorTitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Comprobando…"
+                    android:text="@string/checking"
                     android:textAppearance="@style/TextAppearance.App.Section"
                     android:textSize="17sp" />
 
@@ -68,7 +68,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Mirando si WhatsApp Web está listo para enviar."
+                    android:text="@string/doctor_checking_body"
                     android:textAppearance="@style/TextAppearance.App.Body" />
             </LinearLayout>
         </LinearLayout>
@@ -86,7 +86,7 @@
                 android:layout_height="52dp"
                 android:layout_marginEnd="8dp"
                 android:layout_weight="1"
-                android:text="Copiar log" />
+                android:text="@string/copy_log" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnRetryDoctor"
@@ -94,7 +94,7 @@
                 android:layout_width="0dp"
                 android:layout_height="52dp"
                 android:layout_weight="1"
-                android:text="Reintentar" />
+                android:text="@string/retry" />
         </LinearLayout>
 
         <!-- Detalles técnicos (plegados) -->
@@ -107,7 +107,7 @@
             android:gravity="center_vertical"
             android:paddingStart="4dp"
             android:paddingEnd="4dp"
-            android:text="Detalles técnicos"
+            android:text="@string/tech_details"
             android:textColor="@color/text_muted"
             android:textSize="14sp"
             app:drawableEndCompat="@drawable/ic_arrow"
@@ -132,7 +132,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:text="○ = aún sin cargar: el envío lo carga o lo activa en el momento. No es un error."
+                android:text="@string/doctor_legend"
                 android:textAppearance="@style/TextAppearance.App.Subtitle" />
         </LinearLayout>
 
@@ -146,7 +146,7 @@
             android:gravity="center_vertical"
             android:paddingStart="4dp"
             android:paddingEnd="4dp"
-            android:text="Desvincular WhatsApp"
+            android:text="@string/unlink_wa"
             android:textColor="@color/danger"
             android:textSize="15sp"
             app:drawableStartCompat="@drawable/ic_link_off"
@@ -158,6 +158,6 @@
             android:layout_width="match_parent"
             android:layout_height="48dp"
             android:layout_marginTop="8dp"
-            android:text="Cerrar" />
+            android:text="@string/close" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

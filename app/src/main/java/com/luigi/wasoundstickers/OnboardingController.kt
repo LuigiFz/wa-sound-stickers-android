@@ -149,7 +149,7 @@ class OnboardingController(
 
     private fun goTo(index: Int) {
         step = index
-        root.findViewById<TextView>(R.id.tvObStep).text = "Paso ${index + 1} de 3"
+        root.findViewById<TextView>(R.id.tvObStep).text = activity.getString(R.string.ob_step, index + 1)
         listOf(R.id.obBar1, R.id.obBar2, R.id.obBar3).forEachIndexed { i, id ->
             val color = activity.getColor(if (i <= index) R.color.green_bright else R.color.stroke)
             root.findViewById<View>(id).backgroundTintList = ColorStateList.valueOf(color)
@@ -161,7 +161,7 @@ class OnboardingController(
             // WhatsApp Web solo redibuja con el WebView visible: lo dejamos activo bajo el diálogo.
             showSendTab()
             ensureWhatsAppLoaded()
-            status("Cargando WhatsApp Web…")
+            status(activity.getString(R.string.loading_wa))
             handler.removeCallbacks(poll)
             handler.post(poll)
         } else {
@@ -232,7 +232,7 @@ class OnboardingController(
         val tilCountry = root.findViewById<TextInputLayout>(R.id.tilObCountry)
         val country = typedCountry()
         if (country == null && !raw.trim().startsWith("+")) {
-            tilCountry.error = "¿País?"
+            tilCountry.error = activity.getString(R.string.ob_country_error)
             return
         }
         tilCountry.error = null
@@ -240,7 +240,7 @@ class OnboardingController(
         val number = CountryCodes.compose(region, raw)
         val til = root.findViewById<TextInputLayout>(R.id.tilObPhone)
         if (!PHONE_RE.matches(number)) {
-            til.error = "Revisa el número: elige tu país y escribe el resto"
+            til.error = activity.getString(R.string.ob_phone_error)
             return
         }
         til.error = null
@@ -256,7 +256,7 @@ class OnboardingController(
         root.findViewById<View>(R.id.btnObGetCode).isEnabled = false
         root.findViewById<View>(R.id.btnObRestart).visibility = View.GONE
         root.findViewById<View>(R.id.obCodeBox).visibility = View.GONE
-        status("Pidiendo el código a WhatsApp…")
+        status(activity.getString(R.string.ob_asking_code))
         askNotificationPermissionOnce()
         LinkKeepAliveService.start(activity)
         tick()
@@ -289,7 +289,7 @@ class OnboardingController(
         }
         if (json.optBoolean("logged")) return onLinked()
         if (!requestInFlight) {
-            status(if (pendingNumber == null) "WhatsApp Web listo. Escribe tu número." else "Pidiendo el código a WhatsApp…")
+            status(if (pendingNumber == null) activity.getString(R.string.ob_wa_ready) else activity.getString(R.string.ob_asking_code))
             return
         }
         val now = System.currentTimeMillis()
@@ -298,8 +298,7 @@ class OnboardingController(
                 if (codeShownAt == 0L) codeShownAt = now
                 if (now - codeShownAt > LINK_TIMEOUT_MS) {
                     fail(
-                        "No se completó la vinculación. ¿Pusiste el código en el WhatsApp de $typedNumber? " +
-                            "Si tienes dos WhatsApp, tiene que ser en el de ese número. Pulsa «Empezar de nuevo»."
+                        activity.getString(R.string.ob_link_timeout, typedNumber)
                     )
                 } else {
                     showCode(json.optString("code"))
@@ -309,14 +308,14 @@ class OnboardingController(
                 val reason = json.optString("error")
                 DebugLog.d("onboarding error: $reason")
                 fail(
-                    if (reason == "invalid") "WhatsApp dice que el número no es válido. Revisa el prefijo."
-                    else "WhatsApp Web no respondió como se esperaba ($reason). Pulsa «Empezar de nuevo»."
+                    if (reason == "invalid") activity.getString(R.string.ob_invalid)
+                    else activity.getString(R.string.ob_unexpected, reason)
                 )
             }
             else -> if (now - requestedAt > CODE_TIMEOUT_MS) {
-                fail("WhatsApp no envió el código a tiempo. Pulsa «Empezar de nuevo» o «Prefiero hacerlo a mano».")
+                fail(activity.getString(R.string.ob_code_timeout))
             } else {
-                status("Pidiendo el código a WhatsApp…")
+                status(activity.getString(R.string.ob_asking_code))
             }
         }
     }
@@ -340,10 +339,10 @@ class OnboardingController(
         root.findViewById<View>(R.id.obCodeBox).visibility = View.GONE
         root.findViewById<View>(R.id.btnObRestart).visibility = View.GONE
         root.findViewById<View>(R.id.btnObGetCode).isEnabled = false
-        status("Reiniciando WhatsApp Web…")
+        status(activity.getString(R.string.ob_restarting))
         resetWhatsApp {
             root.findViewById<View>(R.id.btnObGetCode).isEnabled = true
-            status("Listo. Pide un código nuevo.")
+            status(activity.getString(R.string.ob_new_code))
         }
     }
 
@@ -357,16 +356,16 @@ class OnboardingController(
         }
         box.visibility = View.VISIBLE
         root.findViewById<TextView>(R.id.tvObCodeTarget).text =
-            "Introdúcelo en el WhatsApp del número $typedNumber. Si tienes dos WhatsApp, en ese, no en el otro."
+            activity.getString(R.string.ob_code_target, typedNumber)
         root.findViewById<View>(R.id.btnObRestart).visibility = View.VISIBLE
-        status("Esperando a que lo introduzcas en WhatsApp…")
+        status(activity.getString(R.string.ob_waiting))
     }
 
     /** El código en casillas, como lo pide WhatsApp («A1B2-C3D4»); por peso, para que quepa en cualquier ancho. */
     private fun showCodeCells(pretty: String) {
         val cells = root.findViewById<LinearLayout>(R.id.obCodeCells)
         cells.removeAllViews()
-        cells.contentDescription = "Código ${pretty.replace("-", " ")}"
+        cells.contentDescription = activity.getString(R.string.ob_code_cd, pretty.replace("-", " "))
         val density = activity.resources.displayMetrics.density
         for (ch in pretty) {
             val cell = TextView(activity).apply {
@@ -401,8 +400,8 @@ class OnboardingController(
         root.findViewById<View>(R.id.btnObManual).visibility = View.GONE
         root.findViewById<View>(R.id.btnObLinkSkip).visibility = View.GONE
         root.findViewById<View>(R.id.btnObRestart).visibility = View.GONE
-        root.findViewById<TextView>(R.id.tvObLinkIntro).text = "Tu WhatsApp está vinculado en esta app. No tendrás que repetirlo."
-        status("✓ Vinculado")
+        root.findViewById<TextView>(R.id.tvObLinkIntro).text = activity.getString(R.string.ob_linked_intro)
+        status(activity.getString(R.string.ob_linked))
         root.findViewById<TextView>(R.id.tvObLinkStatus).setTextColor(activity.getColor(R.color.green_bright))
         root.findViewById<View>(R.id.btnObLinkNext).visibility = View.VISIBLE
         showLinkedNumber()
@@ -415,9 +414,9 @@ class OnboardingController(
             if (digits.isEmpty()) return@evaluateJavascript
             val typedDigits = typedNumber.filter { it.isDigit() }
             if (typedDigits.isNotEmpty() && typedDigits != digits) {
-                status("⚠ Vinculado con +$digits, no con $typedNumber. Si no es el que querías, desvincula desde Ayuda.", true)
+                status(activity.getString(R.string.ob_linked_other, digits, typedNumber), true)
             } else {
-                status("✓ Vinculado con +$digits")
+                status(activity.getString(R.string.ob_linked_as, digits))
                 root.findViewById<TextView>(R.id.tvObLinkStatus).setTextColor(activity.getColor(R.color.green_bright))
             }
         }
@@ -426,8 +425,8 @@ class OnboardingController(
     private fun copyCode() {
         val code = root.findViewById<TextView>(R.id.tvObCode).text.toString().replace("-", "")
         val clip = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clip.setPrimaryClip(ClipData.newPlainText("Código WhatsApp", code))
-        status("Código copiado")
+        clip.setPrimaryClip(ClipData.newPlainText(activity.getString(R.string.ob_clip_label), code))
+        status(activity.getString(R.string.ob_code_copied))
     }
 
     private fun linkJs(number: String): String = LINK_JS.replace("__NUM__", JSONObject.quote(number))
@@ -532,7 +531,7 @@ private const val LINK_JS = """
         var code = findCode();
         if (code) { L.state = 'code'; L.code = code; return; }
         var body = (document.body.innerText || '').toLowerCase();
-        if (/no es v[aá]lido|inv[aá]lido|not valid|invalid/.test(body)) { L.state = 'error'; L.error = 'invalid'; return; }
+        if (/n(?:o es|[aã]o [eé]) v[aá]lido|inv[aá]lido|not valid|invalid/.test(body)) { L.state = 'error'; L.error = 'invalid'; return; }
       }
       L.state = 'error'; L.error = 'timeout';
     } catch (e) { L.state = 'error'; L.error = String(e && e.message || e); }

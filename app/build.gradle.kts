@@ -62,6 +62,11 @@ android {
     buildFeatures {
         viewBinding = true
     }
+
+    // Idioma por app en los ajustes de Android 13+.
+    androidResources {
+        generateLocaleConfig = true
+    }
 }
 
 dependencies {

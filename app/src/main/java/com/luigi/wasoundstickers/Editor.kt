@@ -37,6 +37,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.max
@@ -581,6 +582,9 @@ class EditorController(
     private var videoReady = false
     private var audioPlayer: MediaPlayer? = null
     private var audioReady = false
+    private var fxJob: Job? = null
+    /** Lo que hay (o se está preparando) en [audioPlayer] cuando lleva efecto; null si suena el original. */
+    private var fxKey: List<Any>? = null
     private var surface: Surface? = null
 
     private var playing = false
@@ -795,8 +799,27 @@ class EditorController(
         }
     }
 
+    /** Efecto de voz: la vista previa suena con el mismo audio que llevará el sticker. */
+    var voiceFx = VoiceFx.NONE
+        set(value) {
+            if (field == value) return
+            field = value
+            prepareAudio()
+        }
+
+    private fun audioSource(): Uri? = audioUri ?: uri.takeIf { kind == StickerEngine.Kind.VIDEO }
+
+    /** El efecto se aplica solo al tramo elegido: si el tramo cambió, hay que rehacerlo. */
+    private fun refreshFx() {
+        if (voiceFx != VoiceFx.NONE && fxKey != wantedFxKey()) prepareAudio()
+    }
+
+    private fun wantedFxKey(): List<Any>? =
+        audioSource()?.let { listOf(it, audioStartMs(), endMs - startMs, voiceFx) }
+
     fun setSync(ms: Long) {
         syncMs = ms
+        refreshFx()
         if (playing) restartLoop()
     }
 
@@ -810,10 +833,9 @@ class EditorController(
             if (videoReady) runCatching { videoPlayer?.seekTo(scrubToMs, MediaPlayer.SEEK_CLOSEST) }
             if (durationMs > 0) strip.setPlayhead(scrubToMs.toFloat() / durationMs)
             updateTime(scrubToMs - startMs)
-        } else if (playing) {
-            restartLoop()
         } else {
-            updateTime(0)
+            refreshFx()
+            if (playing) restartLoop() else updateTime(0)
         }
     }
 
@@ -821,7 +843,8 @@ class EditorController(
         if (uri == null) return
         playing = true
         playButton.setIconResource(R.drawable.ic_pause)
-        playButton.contentDescription = "Pausar"
+        playButton.contentDescription = context.getString(R.string.pause)
+        refreshFx()
         restartLoop()
         handler.removeCallbacks(tick)
         handler.post(tick)
@@ -835,13 +858,14 @@ class EditorController(
         runCatching { if (videoPlayer?.isPlaying == true) videoPlayer?.pause() }
         runCatching { if (audioPlayer?.isPlaying == true) audioPlayer?.pause() }
         playButton.setIconResource(R.drawable.ic_play)
-        playButton.contentDescription = "Reproducir"
+        playButton.contentDescription = context.getString(R.string.play)
     }
 
     fun release() {
         stopPlayers()
         loadJob?.cancel()
         waveJob?.cancel()
+        fxJob?.cancel()
         surface?.release()
         surface = null
         executor.execute { source?.close(); source = null }
@@ -861,7 +885,7 @@ class EditorController(
             return
         }
         video?.let { runCatching { it.seekTo(startMs, MediaPlayer.SEEK_CLOSEST) }.onFailure { onSeekDone() } }
-        audio?.let { runCatching { it.seekTo(audioStartMs(), MediaPlayer.SEEK_CLOSEST) }.onFailure { onSeekDone() } }
+        audio?.let { runCatching { it.seekTo(if (fxKey != null) 0L else audioStartMs(), MediaPlayer.SEEK_CLOSEST) }.onFailure { onSeekDone() } }
     }
 
     private fun onSeekDone() {
@@ -906,10 +930,32 @@ class EditorController(
     }
 
     private fun prepareAudio() {
+        fxJob?.cancel()
         runCatching { audioPlayer?.release() }
         audioPlayer = null
         audioReady = false
-        val src = audioUri ?: (if (kind == StickerEngine.Kind.VIDEO) uri else null) ?: return
+        fxKey = null
+        val src = audioSource() ?: return
+        if (voiceFx == VoiceFx.NONE) return openAudio(src)
+        // Sin tramo todavía (recién cargado): setTrim lo pedirá.
+        if (endMs <= startMs) return
+        fxKey = wantedFxKey()
+        val start = audioStartMs()
+        val length = endMs - startMs
+        val fx = voiceFx
+        fxJob = scope.launch {
+            val encoded = withContext(Dispatchers.Default) {
+                runCatching { AudioPipeline.encode(context, src, start, length, fx) }
+                    .onFailure { DebugLog.e("editor: no se pudo aplicar el efecto", it) }
+                    .getOrNull()
+            } ?: return@launch
+            val file = File(context.cacheDir, "preview_fx.${encoded.container}")
+            withContext(Dispatchers.IO) { file.writeBytes(encoded.bytes) }
+            openAudio(Uri.fromFile(file))
+        }
+    }
+
+    private fun openAudio(src: Uri) {
         audioPlayer = MediaPlayer().apply {
             try {
                 setDataSource(context, src)
@@ -954,7 +1000,7 @@ class EditorController(
 
     private fun updateInfo() {
         if (kind == StickerEngine.Kind.STICKER) {
-            info.text = "Sticker importado: se mantiene tal cual; solo se le añade el audio"
+            info.text = context.getString(R.string.info_imported)
             return
         }
         if (displayW <= 0 || displayH <= 0) {
@@ -968,11 +1014,11 @@ class EditorController(
         val w = if (c.turns % 2 == 1) ch else cw
         val h = if (c.turns % 2 == 1) cw else ch
         val effect = when {
-            abs(w - h) <= max(2, max(w, h) / 50) -> "llena el sticker"
-            h > w -> "bordes transparentes a los lados"
-            else -> "bordes transparentes arriba y abajo"
+            abs(w - h) <= max(2, max(w, h) / 50) -> context.getString(R.string.fills)
+            h > w -> context.getString(R.string.borders_sides)
+            else -> context.getString(R.string.borders_top)
         }
-        info.text = "Recorte $w×$h · ${aspectLabel(w, h)} → sticker 1:1 · $effect"
+        info.text = context.getString(R.string.crop_info, w, h, aspectLabel(w, h), effect)
     }
 }
 

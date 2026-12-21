@@ -47,7 +47,7 @@ class LinkKeepAliveService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Vinculación de WhatsApp", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW)
         )
         // Mismo intent que el lanzador: trae la tarea existente al frente sin recrearla.
         val launch = Intent(this, MainActivity::class.java).apply {
@@ -58,8 +58,8 @@ class LinkKeepAliveService : Service() {
         val open = PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_chat)
-            .setContentTitle("Vinculando WhatsApp…")
-            .setContentText("Introduce el código en WhatsApp y vuelve a Sound Stickers.")
+            .setContentTitle(getString(R.string.notif_title))
+            .setContentText(getString(R.string.notif_body))
             .setOngoing(true)
             .setContentIntent(open)
             .build()

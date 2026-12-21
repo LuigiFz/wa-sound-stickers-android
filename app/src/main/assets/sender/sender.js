@@ -6,6 +6,89 @@
   var S = window.__WSS || {};
   var CFG = S.cfg || {};
 
+  /** Textos que ve el usuario. La clave es el español; sin CFG.lang (la extensión) se queda en español. */
+  var TEXTS = {
+    en: {
+      "WhatsApp no respondió al {0}": "WhatsApp didn't respond while {0}",
+      "subir el audio": "uploading the audio",
+      "enviar el sticker": "sending the sticker",
+      "Tiempo agotado esperando {0}": "Timed out waiting for {0}",
+      "la lista de chats": "the chat list",
+      "WhatsApp Web todavía no está listo": "WhatsApp Web isn't ready yet",
+      "No se pudo cargar {0}": "Couldn't load {0}",
+      "Tiempo agotado cargando {0}": "Timed out loading {0}",
+      "Escribe el nombre del grupo": "Type the group name",
+      "No encontré el grupo «{0}»": "Couldn't find the group “{0}”",
+      "Grupo encontrado: «{0}»": "Group found: “{0}”",
+      "Abre un chat en WhatsApp Web antes de enviar": "Open a chat in WhatsApp Web before sending",
+      "No se pudo obtener tu propio número": "Couldn't get your own number",
+      "WhatsApp rechazó el audio ({0})": "WhatsApp rejected the audio ({0})",
+      "WhatsApp no pudo enviar el sticker ({0})": "WhatsApp couldn't send the sticker ({0})",
+      "Se quitó del chat el sticker que no se pudo enviar": "Removed the sticker that couldn't be sent from the chat",
+      "No se pudo quitar el sticker atascado: {0}": "Couldn't remove the stuck sticker: {0}",
+      "El mensaje entró en error ({0})": "The message failed ({0})",
+      "Sin confirmación del servidor de WhatsApp": "No confirmation from the WhatsApp server",
+      "Reenvío completado ({0})": "Forwarded ({0})",
+      "Leyendo sticker…": "Reading sticker…",
+      "No se recibieron los archivos del sticker": "The sticker files weren't received",
+      "sin sonido": "no sound",
+      "No se pudieron activar los stickers con sonido": "Couldn't enable stickers with sound",
+      "No puedes enviar mensajes en este chat": "You can't send messages in this chat",
+      "Subiendo audio…": "Uploading audio…",
+      "Enviando sticker…": "Sending sticker…",
+      "Sticker enviado": "Sticker sent",
+      "Esperando confirmación…": "Waiting for confirmation…",
+      "Abriendo Reenviar…": "Opening Forward…",
+      "Listo": "Done",
+      "AB props no disponibles: {0}": "AB props not available: {0}",
+      "Gating no disponible: {0}": "Gating not available: {0}",
+      "Subida principal falló, probando alternativa: {0}": "Main upload failed, trying the alternative: {0}",
+      "Audio validado: {0}": "Audio validated: {0}"
+    },
+    pt: {
+      "WhatsApp no respondió al {0}": "O WhatsApp não respondeu ao {0}",
+      "subir el audio": "enviar o áudio",
+      "enviar el sticker": "enviar a figurinha",
+      "Tiempo agotado esperando {0}": "Tempo esgotado esperando {0}",
+      "la lista de chats": "a lista de conversas",
+      "WhatsApp Web todavía no está listo": "O WhatsApp Web ainda não está pronto",
+      "No se pudo cargar {0}": "Não foi possível carregar {0}",
+      "Tiempo agotado cargando {0}": "Tempo esgotado carregando {0}",
+      "Escribe el nombre del grupo": "Digite o nome do grupo",
+      "No encontré el grupo «{0}»": "Não encontrei o grupo “{0}”",
+      "Grupo encontrado: «{0}»": "Grupo encontrado: “{0}”",
+      "Abre un chat en WhatsApp Web antes de enviar": "Abra uma conversa no WhatsApp Web antes de enviar",
+      "No se pudo obtener tu propio número": "Não foi possível obter seu próprio número",
+      "WhatsApp rechazó el audio ({0})": "O WhatsApp recusou o áudio ({0})",
+      "WhatsApp no pudo enviar el sticker ({0})": "O WhatsApp não conseguiu enviar a figurinha ({0})",
+      "Se quitó del chat el sticker que no se pudo enviar": "A figurinha que não pôde ser enviada foi removida da conversa",
+      "No se pudo quitar el sticker atascado: {0}": "Não foi possível remover a figurinha travada: {0}",
+      "El mensaje entró en error ({0})": "A mensagem deu erro ({0})",
+      "Sin confirmación del servidor de WhatsApp": "Sem confirmação do servidor do WhatsApp",
+      "Reenvío completado ({0})": "Encaminhamento concluído ({0})",
+      "Leyendo sticker…": "Lendo a figurinha…",
+      "No se recibieron los archivos del sticker": "Os arquivos da figurinha não foram recebidos",
+      "sin sonido": "sem som",
+      "No se pudieron activar los stickers con sonido": "Não foi possível ativar as figurinhas com som",
+      "No puedes enviar mensajes en este chat": "Você não pode enviar mensagens nesta conversa",
+      "Subiendo audio…": "Enviando o áudio…",
+      "Enviando sticker…": "Enviando a figurinha…",
+      "Sticker enviado": "Figurinha enviada",
+      "Esperando confirmación…": "Esperando confirmação…",
+      "Abriendo Reenviar…": "Abrindo Encaminhar…",
+      "Listo": "Pronto",
+      "AB props no disponibles: {0}": "AB props indisponíveis: {0}",
+      "Gating no disponible: {0}": "Gating indisponível: {0}",
+      "Subida principal falló, probando alternativa: {0}": "O envio principal falhou, tentando a alternativa: {0}",
+      "Audio validado: {0}": "Áudio validado: {0}"
+    }
+  };
+
+  function t(text, value) {
+    var words = TEXTS[CFG.lang] || {};
+    return (words[text] || text).replace("{0}", function () { return String(value); });
+  }
+
   function report(level, message, data) {
     try {
       if (window.WssBridge && window.WssBridge.post) {
@@ -35,7 +118,7 @@
     return Promise.race([
       promise,
       new Promise(function (_, reject) {
-        setTimeout(function () { reject(new Error("WhatsApp no respondió al " + label)); }, ms);
+        setTimeout(function () { reject(new Error(t("WhatsApp no respondió al {0}", t(label)))); }, ms);
       })
     ]);
   }
@@ -49,7 +132,7 @@
       } catch (e) { /* seguimos esperando */ }
       await sleep(500);
     }
-    throw new Error("Tiempo agotado esperando " + label);
+    throw new Error(t("Tiempo agotado esperando {0}", t(label)));
   }
 
   function ns(name) {
@@ -60,7 +143,7 @@
       } catch (e) { /* probar require */ }
     }
     if (typeof window.require !== "function") {
-      throw new Error("WhatsApp Web todavía no está listo");
+      throw new Error(t("WhatsApp Web todavía no está listo"));
     }
     return window.require(name);
   }
@@ -73,11 +156,11 @@
   function loadLazy(name, timeoutMs) {
     try { return Promise.resolve(ns(name)); } catch (e) { /* diferido */ }
     if (typeof window.requireLazy !== "function") {
-      return Promise.reject(new Error("No se pudo cargar " + name));
+      return Promise.reject(new Error(t("No se pudo cargar {0}", name)));
     }
     return new Promise(function (resolve, reject) {
       var timer = setTimeout(function () {
-        reject(new Error("Tiempo agotado cargando " + name));
+        reject(new Error(t("Tiempo agotado cargando {0}", name)));
       }, timeoutMs || 15000);
       window.requireLazy([name], function () {
         clearTimeout(timer);
@@ -108,7 +191,7 @@
       }
       ok = true;
     } catch (e) {
-      report("warn", "AB props no disponibles: " + e.message);
+      report("warn", t("AB props no disponibles: {0}", e.message));
     }
     try {
       var gating = ns("WAWebSoundStickerGating");
@@ -119,7 +202,7 @@
         ok = true;
       }
     } catch (e) {
-      report("warn", "Gating no disponible: " + e.message);
+      report("warn", t("Gating no disponible: {0}", e.message));
     }
     return ok;
   }
@@ -146,7 +229,7 @@
     var collection = ns("WAWebChatCollection").ChatCollection;
     if (mode === "grupo") {
       var wanted = String(CFG.grupo || "").trim().toLowerCase();
-      if (!wanted) throw new Error("Escribe el nombre del grupo");
+      if (!wanted) throw new Error(t("Escribe el nombre del grupo"));
       var chats = [];
       try {
         chats = collection.getModelsArray();
@@ -171,13 +254,13 @@
         if (!partial && title.indexOf(wanted) !== -1) partial = chat;
       }
       var target = exact || partial;
-      if (!target) throw new Error("No encontré el grupo «" + CFG.grupo + "»");
-      report("info", "Grupo encontrado: " + titleOf(target));
+      if (!target) throw new Error(t("No encontré el grupo «{0}»", CFG.grupo));
+      report("info", t("Grupo encontrado: «{0}»", titleOf(target)));
       return target;
     }
     if (mode === "abierto") {
       var active = collection.getActive();
-      if (!active) throw new Error("Abre un chat en WhatsApp Web antes de enviar");
+      if (!active) throw new Error(t("Abre un chat en WhatsApp Web antes de enviar"));
       return active;
     }
     var me = ns("WAWebUserPrefsMeUser");
@@ -192,7 +275,7 @@
         if (chat) return chat;
       } catch (e) { /* siguiente */ }
     }
-    if (!wid) throw new Error("No se pudo obtener tu propio número");
+    if (!wid) throw new Error(t("No se pudo obtener tu propio número"));
     var result = await ns("WAWebFindChatAction").findOrCreateLatestChat(wid, "forwardSelectedModals");
     return result && (result.chat || result);
   }
@@ -222,7 +305,7 @@
       var metrics = def("WAWebCreateMediaUploadMetrics")(params);
       response = await withTimeout(def("WAWebUploadManagerMainThread").encryptAndUpload(params, metrics), 40000, "subir el audio");
     } catch (e) {
-      report("warn", "Subida principal falló, probando alternativa: " + e.message);
+      report("warn", t("Subida principal falló, probando alternativa: {0}", e.message));
       response = await withTimeout(def("WAWebUploadManager").encryptAndUpload(params), 25000, "subir el audio");
     }
 
@@ -245,9 +328,9 @@
     } catch (e) {
       complete = "error: " + e.message;
     }
-    report(complete === true ? "info" : "warn", "Audio validado: " + complete);
+    report(complete === true ? "info" : "warn", t("Audio validado: {0}", complete));
     if (complete !== true) {
-      throw new Error("WhatsApp rechazó el audio (isCompleteStickerAudio=" + complete + ")");
+      throw new Error(t("WhatsApp rechazó el audio ({0})", "isCompleteStickerAudio=" + complete));
     }
     return stickerAudio;
   }
@@ -273,7 +356,7 @@
     }), 40000, "enviar el sticker");
     var OK = ns("WAWebSendMsgResultAction").SendMsgResult.OK;
     if (!result || result.messageSendResult !== OK) {
-      throw new Error("WhatsApp no pudo enviar el sticker (" + (result && result.messageSendResult) + ")");
+      throw new Error(t("WhatsApp no pudo enviar el sticker ({0})", result && result.messageSendResult));
     }
     return result.msg;
   }
@@ -290,9 +373,9 @@
       if (!stuck.length) return;
       await ns("WAWebChatSendDeleteMsgsBridge").sendDeleteMsgs(stuck, false, chat.id);
       try { chat.msgs.remove(stuck); } catch (e) { /* ya no estaba en la vista */ }
-      report("info", "Se quitó del chat el sticker que no se pudo enviar");
+      report("info", t("Se quitó del chat el sticker que no se pudo enviar"));
     } catch (e) {
-      report("warn", "No se pudo quitar el sticker atascado: " + e.message);
+      report("warn", t("No se pudo quitar el sticker atascado: {0}", e.message));
     }
   }
 
@@ -302,10 +385,10 @@
     while (Date.now() - start < 30000) {
       var ack = message.ack;
       if (ack >= ACK.SENT) return ack;
-      if (ack < 0) throw new Error("El mensaje entró en error (ack " + ack + ")");
+      if (ack < 0) throw new Error(t("El mensaje entró en error ({0})", "ack " + ack));
       await sleep(300);
     }
-    throw new Error("Sin confirmación del servidor de WhatsApp");
+    throw new Error(t("Sin confirmación del servidor de WhatsApp"));
   }
 
   async function openForward(message) {
@@ -327,7 +410,7 @@
         msgs: [stateUtils.unproxy(model)],
         onClose: close,
         onForward: function (messages) {
-          report("info", "Reenvío completado (" + (messages ? messages.length : 0) + ")");
+          report("info", t("Reenvío completado ({0})", messages ? messages.length : 0));
         }
       }),
       { transition: "modal-flow" }
@@ -335,16 +418,16 @@
   }
 
   (async function () {
-    report("info", "Leyendo sticker…");
+    report("info", t("Leyendo sticker…"));
     if (!S.webpChunks || !S.audioChunks) {
-      throw new Error("No se recibieron los archivos del sticker");
+      throw new Error(t("No se recibieron los archivos del sticker"));
     }
     var webpBytes = base64ToBytes(S.webpChunks.join(""));
     var audioBytes = base64ToBytes(S.audioChunks.join(""));
     var webpBlob = new Blob([webpBytes], { type: "image/webp" });
     var audioBlob = new Blob([audioBytes], { type: CFG.audioMime || "audio/ogg; codecs=opus" });
     var hasSound = audioBytes.length > 0;
-    report("info", "WebP " + Math.round(webpBytes.length / 1024) + " KB · " + (hasSound ? "audio " + Math.round(audioBytes.length / 1024) + " KB" : "sin sonido"));
+    report("info", "WebP " + Math.round(webpBytes.length / 1024) + " KB · " + (hasSound ? "audio " + Math.round(audioBytes.length / 1024) + " KB" : t("sin sonido")));
 
     await waitFor(function () { return typeof window.require === "function"; }, 30000, "WhatsApp Web");
     await waitFor(function () {
@@ -354,22 +437,22 @@
     await sleep(2500);
 
     if (!enableSoundStickers()) {
-      report("warn", "No se pudieron activar los stickers con sonido");
+      report("warn", t("No se pudieron activar los stickers con sonido"));
     }
 
     var chat = await resolveChat(CFG.destino || "abierto");
     if (chat.isReadOnly || chat.canSend === false) {
-      throw new Error("No puedes enviar mensajes en este chat");
+      throw new Error(t("No puedes enviar mensajes en este chat"));
     }
 
     // Sin audio: sticker normal, sin subir nada aparte.
     var stickerAudio = null;
     if (hasSound) {
-      report("progress", "Subiendo audio…");
+      report("progress", t("Subiendo audio…"));
       stickerAudio = await uploadAudio(audioBlob, chat, audioBytes);
     }
 
-    report("progress", "Enviando sticker…");
+    report("progress", t("Enviando sticker…"));
     var sendStartSec = Math.floor(Date.now() / 1000) - 2;
     var message;
     try {
@@ -378,15 +461,15 @@
       await removeStuckSticker(chat, webpBlob.size, sendStartSec);
       throw e;
     }
-    report("ok", "Sticker enviado");
+    report("ok", t("Sticker enviado"));
 
     if (CFG.forward) {
-      report("progress", "Esperando confirmación…");
+      report("progress", t("Esperando confirmación…"));
       await waitForAck(message);
-      report("progress", "Abriendo Reenviar…");
+      report("progress", t("Abriendo Reenviar…"));
       await openForward(message);
     }
-    report("done", "Listo");
+    report("done", t("Listo"));
   })().catch(function (error) {
     report("error", (error && error.message) || String(error));
   });
